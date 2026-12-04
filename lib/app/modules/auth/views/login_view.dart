@@ -195,7 +195,7 @@ class _BrandLockup extends StatelessWidget {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: AppColors.white,
             borderRadius: BorderRadius.circular(11),
             boxShadow: [
               BoxShadow(
@@ -205,10 +205,11 @@ class _BrandLockup extends StatelessWidget {
               ),
             ],
           ),
-          child: const Icon(
-            Icons.diamond_outlined,
-            color: Colors.white,
-            size: 20,
+          child: Image.asset(
+            'assets/images/logo-300x300.png',
+            width: 20,
+            height: 20,
+            fit: BoxFit.contain,
           ),
         ),
         const SizedBox(width: 11),
