@@ -168,6 +168,7 @@ class _ReportContentState extends State<_ReportContent> {
                 7: const pw.FlexColumnWidth(1.1),
                 8: const pw.FlexColumnWidth(1.3),
                 9: const pw.FlexColumnWidth(1.3),
+                10: const pw.FlexColumnWidth(1.2),
               },
               children: [
                 pw.TableRow(
@@ -394,8 +395,8 @@ class _ReportContentState extends State<_ReportContent> {
         ),
       );
 
-      // [MODIFIKASI] Lebar kolom PIC di Excel disesuaikan menjadi 26 agar nama karyawan dan unit tampil proporsional
-      const columnWidths = <double>[14, 14, 18, 34, 26, 26, 36, 12, 20, 14];
+      // [MODIFIKASI] Lebar kolom PIC di Excel disesuaikan menjadi 26 dan tambah kolom Ketepatan Waktu (16)
+      const columnWidths = <double>[14, 14, 18, 34, 26, 26, 36, 12, 20, 14, 16];
       for (var column = 0; column < columnWidths.length; column++) {
         sheet.setColumnWidth(column, columnWidths[column]);
       }
@@ -823,6 +824,7 @@ class _ReportContentState extends State<_ReportContent> {
                 DataColumn(label: Text('Status')),
                 DataColumn(label: Text('Tanggal Mulai Tindak Lanjut')),
                 DataColumn(label: Text('Tanggal Selesai')),
+                DataColumn(label: Text('Ketepatan Waktu')),
               ],
               rows: reports
                   .map(
@@ -863,6 +865,7 @@ class _ReportContentState extends State<_ReportContent> {
                         DataCell(_statusPill(controller.status(report))),
                         DataCell(Text(controller.actionStartDate(report))),
                         DataCell(Text(controller.completionDate(report))),
+                        DataCell(_latePill(controller.ketepatanWaktu(report))),
                       ],
                     ),
                   )
@@ -997,6 +1000,12 @@ class _ReportContentState extends State<_ReportContent> {
                           _metaChip(
                             Icons.checklist_rounded,
                             '${actions.length} tindakan',
+                          ),
+                        if (controller.isLate(report))
+                          _metaChip(
+                            Icons.schedule_rounded,
+                            'Terlambat',
+                            color: AppColors.error,
                           ),
                       ],
                     ),
@@ -1166,25 +1175,28 @@ class _ReportContentState extends State<_ReportContent> {
     );
   }
 
-  Widget _metaChip(IconData icon, String label) {
+  Widget _metaChip(IconData icon, String label, {Color? color}) {
+    final tint = color ?? AppColors.textWeak;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: color == null ? AppColors.surface : color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: color == null ? AppColors.border : color.withValues(alpha: 0.35),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: AppColors.textWeak),
+          Icon(icon, size: 12, color: tint),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w500,
-              color: AppColors.textWeak,
+              color: tint,
             ),
           ),
         ],
@@ -1209,6 +1221,12 @@ class _ReportContentState extends State<_ReportContent> {
         Icons.task_alt_rounded,
         'Tanggal selesai',
         controller.completionDate(report),
+      ),
+      // [MODIFIKASI] Tampilkan status ketepatan waktu pada card mobile report
+      (
+        Icons.schedule_rounded,
+        'Ketepatan waktu',
+        controller.ketepatanWaktu(report),
       ),
     ];
 
@@ -1334,6 +1352,32 @@ class _ReportContentState extends State<_ReportContent> {
       ),
       child: Text(
         status,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  // [MODIFIKASI] Badge status ketepatan waktu tindak lanjut awal
+  Widget _latePill(String label) {
+    if (label != 'Terlambat' && label != 'Tepat Waktu') {
+      return const Text(
+        '-',
+        style: TextStyle(color: AppColors.textWeak, fontSize: 12),
+      );
+    }
+    final color = label == 'Terlambat' ? AppColors.error : AppColors.success;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
         style: TextStyle(
           color: color,
           fontSize: 11,

@@ -27,12 +27,25 @@ List<FilterMenuEntry> reportFilterEntries({bool includeDone = true}) {
     const FilterMenuEntry(value: 's:on progress', label: 'Status: On Progress'),
     if (includeDone)
       const FilterMenuEntry(value: 's:done', label: 'Status: Done'),
+    // [MODIFIKASI] Filter berdasarkan ketepatan waktu (terlambat / tepat waktu)
+    const FilterMenuEntry(value: 'l:terlambat', label: 'Ketepatan: Terlambat'),
   ];
 }
 
+bool _isLateReportFilter(Map<String, dynamic> report) {
+  final raw = report['is_terlambat'];
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  if (raw is String) {
+    final normalized = raw.trim().toLowerCase();
+    return normalized == 'true' || normalized == '1';
+  }
+  return false;
+}
+
 /// Cek apakah satu laporan cocok dengan nilai filter aktif.
-/// Nilai filter: `'all'`, `'p:<prioritas>'`, atau `'s:<status>'`.
-/// [MODIFIKASI] Cek apakah satu laporan cocok dengan nilai filter aktif (mendukung prioritas, status, dan pencarian q:).
+/// Nilai filter: `'all'`, `'p:<prioritas>'`, `'s:<status>'`, `'l:<ketepatan>'`, atau `'q:<query>'`.
+/// [MODIFIKASI] Cek apakah satu laporan cocok dengan nilai filter aktif (mendukung prioritas, status, ketepatan, dan pencarian q:).
 bool matchesReportFilter(Map<String, dynamic> report, String filter) {
   if (filter == 'all') return true;
   if (filter.startsWith('p:')) {
@@ -42,6 +55,12 @@ bool matchesReportFilter(Map<String, dynamic> report, String filter) {
   if (filter.startsWith('s:')) {
     return _normalizeStatus(report['status']?.toString()) ==
         filter.substring(2);
+  }
+  if (filter.startsWith('l:')) {
+    final target = filter.substring(2).trim().toLowerCase();
+    if (target == 'terlambat') return _isLateReportFilter(report);
+    if (target == 'tepat waktu') return !_isLateReportFilter(report);
+    return true;
   }
   if (filter.startsWith('q:')) {
     final query = filter.substring(2).trim().toLowerCase();
@@ -54,18 +73,21 @@ bool matchesReportFilter(Map<String, dynamic> report, String filter) {
 }
 
 /// [MODIFIKASI] Cek apakah satu laporan cocok dengan beberapa filter sekaligus.
-/// Termasuk pencarian teks berdasarkan perihal atau nomor laporan (prefix 'q:').
+/// Termasuk ketepatan waktu ('l:') dan pencarian teks berdasarkan perihal atau nomor laporan ('q:').
 bool matchesReportFilters(Map<String, dynamic> report, Set<String> filters) {
   if (filters.isEmpty) return true;
 
   final priorities = <String>{};
   final statuses = <String>{};
+  final lateness = <String>{};
   String? searchQuery;
   for (final filter in filters) {
     if (filter.startsWith('p:')) {
       priorities.add(filter.substring(2));
     } else if (filter.startsWith('s:')) {
       statuses.add(filter.substring(2));
+    } else if (filter.startsWith('l:')) {
+      lateness.add(filter.substring(2).trim().toLowerCase());
     } else if (filter.startsWith('q:')) {
       searchQuery = filter.substring(2).trim().toLowerCase();
     }
@@ -76,6 +98,13 @@ bool matchesReportFilters(Map<String, dynamic> report, Set<String> filters) {
   final priorityMatch = priorities.isEmpty || priorities.contains(priority);
   final statusMatch = statuses.isEmpty || statuses.contains(status);
 
+  bool lateMatch = true;
+  if (lateness.isNotEmpty) {
+    final isLate = _isLateReportFilter(report);
+    lateMatch = (lateness.contains('terlambat') && isLate) ||
+        (lateness.contains('tepat waktu') && !isLate);
+  }
+
   bool queryMatch = true;
   if (searchQuery != null && searchQuery.isNotEmpty) {
     final perihal = (report['perihal'] ?? report['title'])?.toString().toLowerCase() ?? '';
@@ -83,7 +112,7 @@ bool matchesReportFilters(Map<String, dynamic> report, Set<String> filters) {
     queryMatch = perihal.contains(searchQuery) || nomor.contains(searchQuery);
   }
 
-  return priorityMatch && statusMatch && queryMatch;
+  return priorityMatch && statusMatch && lateMatch && queryMatch;
 }
 
 String _normalizePriority(String? value) {

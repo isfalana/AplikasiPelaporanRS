@@ -11,11 +11,12 @@ import '../../laporan/controllers/laporan_controller.dart';
 import '../../../routes/app_pages.dart';
 
 class AuthController extends GetxController {
+  // [MODIFIKASI] Selaraskan kode unit akun demo fallback dengan seeder backend (UNIT-01..UNIT-03)
   static const demoAccounts = <String, Map<String, String>>{
-    'NIK-001': {'password': '123456', 'name': 'Admin IT', 'unit': 'U-IT'},
-    'NIK-002': {'password': '123456', 'name': 'Siti Aminah (Pelapor)', 'unit': 'U-PENDAFTARAN'},
-    'NIK-003': {'password': '123456', 'name': 'Budi Teknisi (PIC)', 'unit': 'U-UMUM'},
-    'NIK-004': {'password': '123456', 'name': 'Andi IT (PIC)', 'unit': 'U-IT'},
+    'NIK-001': {'password': '123456', 'name': 'Admin IT', 'unit': 'UNIT-01'},
+    'NIK-002': {'password': '123456', 'name': 'Siti Aminah (Pelapor)', 'unit': 'UNIT-03'},
+    'NIK-003': {'password': '123456', 'name': 'Budi Teknisi (PIC)', 'unit': 'UNIT-02'},
+    'NIK-004': {'password': '123456', 'name': 'Andi IT (PIC)', 'unit': 'UNIT-01'},
   };
 
   final usernameController = TextEditingController();

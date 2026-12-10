@@ -49,6 +49,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Aplikasi Lapor Permata membutuhkan akses kamera untuk mengambil foto bukti laporan dan tindak lanjut.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Aplikasi Lapor Permata membutuhkan akses galeri untuk memilih foto bukti laporan dan tindak lanjut.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

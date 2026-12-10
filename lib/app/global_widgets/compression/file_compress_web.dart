@@ -25,8 +25,10 @@ Future<Uint8List?> compressImageWeb(
 
     if (promise == null) return null;
 
+    // [MODIFIKASI] Callback Promise langsung (dart:js membungkus closure secara otomatis) dengan guard isCompleted
     promise.callMethod('then', [
       (dynamic result) {
+        if (completer.isCompleted) return;
         if (result == null) {
           completer.complete(null);
           return;
@@ -42,7 +44,7 @@ Future<Uint8List?> compressImageWeb(
           completer.complete(compressedBytes);
         } catch (e) {
           debugPrint('[FileCompress] Error decode hasil kompresi: $e');
-          completer.complete(null);
+          if (!completer.isCompleted) completer.complete(null);
         }
       }
     ]);
@@ -50,7 +52,7 @@ Future<Uint8List?> compressImageWeb(
     promise.callMethod('catch', [
       (dynamic err) {
         debugPrint('[FileCompress] JS compress error: $err');
-        completer.complete(null);
+        if (!completer.isCompleted) completer.complete(null);
       }
     ]);
 

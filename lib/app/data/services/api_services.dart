@@ -9,10 +9,10 @@ class ApiService {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS) {
-      return 'https://judge-suits-edit-aerospace.trycloudflare.com/api';
+      return 'https://loud-identifier-wilderness-neutral.trycloudflare.com/api';
     } else {
       // IP khusus untuk Emulator Android agar bisa mengakses localhost komputer
-      return 'https://judge-suits-edit-aerospace.trycloudflare.com/api';
+      return 'https://loud-identifier-wilderness-neutral.trycloudflare.com/api';
     }
   }
 

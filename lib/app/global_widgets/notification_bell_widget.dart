@@ -527,6 +527,12 @@ class _NotificationPanel extends StatelessWidget {
         iconColor = const Color(0xFF0284C7);
         bgColor = const Color(0xFFE0F2FE);
         break;
+      // [MODIFIKASI] Ikon pengingat deadline H-1
+      case 'DEADLINE_REMINDER':
+        icon = Icons.alarm_rounded;
+        iconColor = const Color(0xFFEA580C);
+        bgColor = const Color(0xFFFFEDD5);
+        break;
       default:
         icon = Icons.notifications_rounded;
         iconColor = AppColors.primary;

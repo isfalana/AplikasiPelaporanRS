@@ -49,6 +49,8 @@ class ReportController extends GetxController {
     'Status',
     'Tanggal Mulai Tindak Lanjut',
     'Tanggal Selesai',
+    // [MODIFIKASI] Kolom ketepatan waktu tindak lanjut awal
+    'Ketepatan Waktu',
   ];
 
   List<Map<String, dynamic>> get filteredReports {
@@ -150,6 +152,7 @@ class ReportController extends GetxController {
           status(report),
           actionStartDate(report),
           completionDate(report),
+          ketepatanWaktu(report),
         ],
       )
       .toList();
@@ -196,6 +199,27 @@ class ReportController extends GetxController {
       '' || '-' => 'Open',
       _ => value,
     };
+  }
+
+  // [MODIFIKASI] Helper status keterlambatan submit awal (is_terlambat boolean)
+  bool isLate(Map<String, dynamic> report) {
+    final raw = report['is_terlambat'];
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      return normalized == 'true' || normalized == '1';
+    }
+    return false;
+  }
+
+  String ketepatanWaktu(Map<String, dynamic> report) {
+    if (isLate(report)) return 'Terlambat';
+    final firstSubmit = report['first_submitted_at']?.toString().trim();
+    if (firstSubmit != null && firstSubmit.isNotEmpty) {
+      return 'Tepat Waktu';
+    }
+    return '-';
   }
 
   String category(Map<String, dynamic> report) {
@@ -299,16 +323,34 @@ class ReportController extends GetxController {
     Map<String, dynamic> action,
   ) => _isActionComplete(report, action);
 
+  // [MODIFIKASI] Sinkronkan tanggal mulai tindak lanjut dari kolom database atau aktivitas tindakan paling awal
   String actionStartDate(Map<String, dynamic> report) {
-    return dateText(
-      _parseDate(
-        _value(report, 'tgl_mulai_tindakan', 'tanggal_mulai_tindakan'),
-      ),
+    DateTime? startDt = _parseDate(
+      _value(report, 'tgl_mulai_tindakan', 'tanggal_mulai_tindakan'),
     );
+    if (startDt == null) {
+      for (final action in actions(report)) {
+        final rawCreated = action['created_at']?.toString().trim();
+        if (rawCreated == null || rawCreated.isEmpty) continue;
+        final dt = _parseDate(rawCreated);
+        if (dt != null && (startDt == null || dt.isBefore(startDt))) {
+          startDt = dt;
+        }
+      }
+    }
+    return dateText(startDt);
   }
 
-  String completionDate(Map<String, dynamic> report) =>
-      dateText(_parseDate(_value(report, 'tgl_selesai')));
+  // [MODIFIKASI] Sinkronkan tanggal selesai dari kolom database tgl_selesai atau fallback approved_at bila status Done
+  String completionDate(Map<String, dynamic> report) {
+    var endDt = _parseDate(
+      _value(report, 'tgl_selesai', 'tanggal_selesai'),
+    );
+    if (endDt == null && status(report) == 'Done') {
+      endDt = _parseDate(_value(report, 'approved_at'));
+    }
+    return dateText(endDt);
+  }
 
   bool _isActionComplete(
     Map<String, dynamic> report,
@@ -391,13 +433,16 @@ class ReportController extends GetxController {
   DateTime? _parseDate(String value) {
     if (value.isEmpty || value == '-') return null;
 
-    // Sebagian data disimpan sebagai ISO (yyyy-MM-dd), sebagian lagi sebagai
-    // format yang dipakai form laporan (dd/MM/yyyy). Keduanya harus terbaca
-    // agar kolom tanggal pada halaman Report tidak kosong.
+    // Sebagian data disimpan sebagai ISO (yyyy-MM-dd / timestamp UTC), sebagian lagi
+    // sebagai format dd/MM/yyyy atau dd-MM-yyyy. Keduanya harus terbaca
+    // agar kolom tanggal pada halaman Report sinkron dan tidak kosong.
     final isoDate = DateTime.tryParse(value);
-    if (isoDate != null) return isoDate;
+    if (isoDate != null) {
+      return isoDate.isUtc ? isoDate.toLocal() : isoDate;
+    }
 
-    final parts = value.split('/');
+    final normalized = value.replaceAll('-', '/');
+    final parts = normalized.split('/');
     if (parts.length != 3) return null;
     final day = int.tryParse(parts[0]);
     final month = int.tryParse(parts[1]);

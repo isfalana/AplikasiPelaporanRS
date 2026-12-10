@@ -45,12 +45,13 @@ abstract class FileCompressHelper {
     return imageExtensions.contains(ext);
   }
 
-  /// Kompresi otomatis untuk file gambar (merampingkan resolusi dan mengompres ukuran file)
+  /// [MODIFIKASI] Kompresi otomatis multi-tahap untuk file gambar agar muat dalam batas maksimal (default 2 MB)
   static Future<CompressedFileResult> compressIfImage({
     required String fileName,
     required Uint8List bytes,
     int maxDimension = 1600,
     double quality = 0.78,
+    int maxBytes = 2 * 1024 * 1024,
   }) async {
     final originalSize = bytes.lengthInBytes;
     if (!isImageFile(fileName)) {
@@ -64,15 +65,34 @@ abstract class FileCompressHelper {
     }
 
     try {
-      final compressed = await compressImageWeb(
-        bytes,
-        maxDimension: maxDimension,
-        quality: quality,
-      );
+      final passes = <(int, double)>[
+        (maxDimension, quality),
+        (1280, 0.65),
+        (1024, 0.50),
+        (800, 0.40),
+      ];
 
-      if (compressed != null &&
-          compressed.isNotEmpty &&
-          compressed.lengthInBytes < originalSize) {
+      Uint8List? bestBytes;
+
+      for (final (dim, q) in passes) {
+        final compressed = await compressImageWeb(
+          bytes,
+          maxDimension: dim,
+          quality: q,
+        );
+        if (compressed == null || compressed.isEmpty) continue;
+
+        if (bestBytes == null || compressed.lengthInBytes < bestBytes.lengthInBytes) {
+          bestBytes = compressed;
+        }
+        if (compressed.lengthInBytes <= maxBytes) {
+          break;
+        }
+      }
+
+      if (bestBytes != null &&
+          bestBytes.isNotEmpty &&
+          bestBytes.lengthInBytes < originalSize) {
         // Ganti ekstensi file menjadi .jpg jika sebelumnya .png/.webp agar backend menerima format JPEG yang terkompresi
         var newName = fileName;
         final parts = fileName.split('.');
@@ -86,9 +106,9 @@ abstract class FileCompressHelper {
 
         return CompressedFileResult(
           fileName: newName,
-          bytes: compressed,
+          bytes: bestBytes,
           originalSize: originalSize,
-          compressedSize: compressed.lengthInBytes,
+          compressedSize: bestBytes.lengthInBytes,
           wasCompressed: true,
         );
       }

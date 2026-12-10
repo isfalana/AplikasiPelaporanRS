@@ -325,13 +325,8 @@ class _LaporanContentState extends State<_LaporanContent> {
       return;
     }
 
-    // [MODIFIKASI] Validasi bukti laporan pelapor wajib diunggah untuk laporan baru
-    if (editing == null && (_buktiBytes == null || _buktiBytes!.isEmpty)) {
-      _showMessage('Bukti laporan (gambar/dokumen) wajib diunggah.');
-      return;
-    }
-
-    // [MODIFIKASI] Validasi batasan ukuran file bukti (maksimal 5 MB)
+    // [MODIFIKASI] Bukti laporan tidak mandatory untuk kategori tertentu (opsional saat kirim laporan).
+    // Validasi ukuran file tetap berlaku jika pengguna melampirkan file (maksimal 2 MB).
     if (_buktiBytes != null &&
         _buktiBytes!.lengthInBytes > ImageUploadField.maxFileSizeBytes) {
       _showMessage(
@@ -406,10 +401,10 @@ class _LaporanContentState extends State<_LaporanContent> {
   bool _isAdmin() {
     final store = MasterDataStore.ensure();
     final role = store.employeeRole(_activeNik).toUpperCase();
-    if (role == 'R-01' || role.contains('ADMIN')) return true;
+    if (role == 'ROLE-01' || role == 'R-01' || role.contains('ADMIN')) return true;
     if (Get.isRegistered<DashboardController>()) {
       final activeRole = Get.find<DashboardController>().activeRoleId.value.toUpperCase();
-      if (activeRole == 'R-01' || activeRole.contains('ADMIN')) return true;
+      if (activeRole == 'ROLE-01' || activeRole == 'R-01' || activeRole.contains('ADMIN')) return true;
       if (Get.find<DashboardController>().can('laporan.hapus')) return true;
     }
     return false;
@@ -1092,9 +1087,9 @@ class _LaporanContentState extends State<_LaporanContent> {
               ),
               SizedBox(
                 width: uploadWidth,
-                // [MODIFIKASI] Label bukti laporan diubah menjadi wajib diisi dan mendukung pratinjau bukti dokumen tersimpan
+                // [MODIFIKASI] Bukti laporan bersifat opsional (tidak wajib untuk kategori informasi/mandat, dll.)
                 child: ImageUploadField(
-                  label: 'Upload bukti laporan (Wajib)',
+                  label: 'Upload bukti laporan (Opsional)',
                   fileName: _buktiController.text,
                   bytes: _buktiBytes,
                   imageUrl: _buktiUrl,
@@ -1258,6 +1253,13 @@ class _LaporanContentState extends State<_LaporanContent> {
                 ? 'Dikembalikan: ${report['approval_note']}'
                 : 'Dikembalikan untuk Perbaikan',
             color: Colors.redAccent,
+          ),
+        // [MODIFIKASI] Tampilkan penanda terlambat bila submit tindakan awal melebihi deadline
+        if (report['is_terlambat'] == true)
+          const ReportMetaChip(
+            icon: Icons.schedule_rounded,
+            label: 'Terlambat',
+            color: AppColors.error,
           ),
       ],
       infoItems: [
@@ -1473,6 +1475,16 @@ class _LaporanContentState extends State<_LaporanContent> {
     Get.toNamed(Routes.TINDAKAN, arguments: report);
   }
 
+  // [MODIFIKASI] Label ketepatan waktu berdasarkan status is_terlambat dan first_submitted_at
+  String _lateStatusLabel(Map<String, dynamic> report) {
+    if (report['is_terlambat'] == true) return 'Terlambat';
+    if (report['first_submitted_at'] != null &&
+        report['first_submitted_at'].toString().trim().isNotEmpty) {
+      return 'Tepat Waktu';
+    }
+    return '-';
+  }
+
   Widget _buildDetail(Map<String, dynamic> report) {
     final details = <(String, String)>[
       // [MODIFIKASI] Format tanggal kejadian dan deadline menjadi DD-MM-YYYY pada detail laporan
@@ -1488,6 +1500,7 @@ class _LaporanContentState extends State<_LaporanContent> {
       ('PIC', _picDisplay(report)),
       ('Prioritas', report['prioritas']?.toString() ?? '-'),
       ('Deadline', _formatDisplayDate(report['deadline'])),
+      ('Ketepatan waktu', _lateStatusLabel(report)),
       ('Bukti laporan', report['bukti']?.toString() ?? '-'),
       (
         'Last update by',
@@ -1581,6 +1594,24 @@ class _LaporanContentState extends State<_LaporanContent> {
                           color: AppColors.error,
                         ),
                       ),
+                    if (report['is_terlambat'] == true) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text(
+                          'Terlambat',
+                          style: TextStyle(
+                            color: AppColors.error,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     _statusPill(_displayStatus(report['status']?.toString())),
                   ],
                 ),

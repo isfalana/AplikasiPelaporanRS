@@ -31,6 +31,9 @@ class LaporanController extends GetxController {
   };
 
   static const demoUnitNames = <String, String>{
+    'UNIT-01': 'Information Technology',
+    'UNIT-02': 'Umum & Fasilitas',
+    'UNIT-03': 'Pendaftaran & Rekam Medis',
     'U-UMUM': 'Umum & Fasilitas',
     'U-PENDAFTARAN': 'Pendaftaran & Rekam Medis',
     'U-IT': 'Information Technology',
@@ -185,14 +188,17 @@ class LaporanController extends GetxController {
         m['nama_pic'] = names.join(', ');
       }
     }
-    // Tanggal selesai jika status COMPLETED
-    if (m['status'] == 'COMPLETED' && m['approved_at'] != null) {
-      final dt = DateTime.tryParse(m['approved_at'].toString());
-      if (dt != null) {
-        m['tgl_selesai'] =
-            '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-      }
+    DateTime? parseLocalDate(dynamic raw) {
+      if (raw == null) return null;
+      final text = raw.toString().trim();
+      if (text.isEmpty || text == '-') return null;
+      final parsed = DateTime.tryParse(text);
+      if (parsed == null) return null;
+      return parsed.isUtc ? parsed.toLocal() : parsed;
     }
+
+    String toYmd(DateTime dt) =>
+        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
     // [MODIFIKASI] Normalisasi detail tindakan dan status is_completed agar detail laporan sinkron
     if (m['detail_tindakan'] is List) {
@@ -206,43 +212,98 @@ class LaporanController extends GetxController {
       }).toList();
     }
 
-    // [MODIFIKASI] Ambil keterangan dan bukti tindak lanjut dari laporan atau tabel evidence
+    // [MODIFIKASI] Sinkronisasi tanggal mulai tindak lanjut dari database atau item detail_tindakan paling awal
+    DateTime? startDt = parseLocalDate(
+      m['tgl_mulai_tindakan'] ?? m['tanggal_mulai_tindakan'],
+    );
+    if (startDt == null && m['detail_tindakan'] is List) {
+      for (final item in (m['detail_tindakan'] as List).whereType<Map>()) {
+        final dt = parseLocalDate(item['created_at']);
+        if (dt != null && (startDt == null || dt.isBefore(startDt))) {
+          startDt = dt;
+        }
+      }
+    }
+    if (startDt != null) {
+      m['tgl_mulai_tindakan'] = toYmd(startDt);
+    }
+
+    // [MODIFIKASI] Sinkronisasi tanggal selesai dari database (tgl_selesai / approved_at) bila berstatus selesai
+    final statusUpper = (m['status'] ?? '').toString().trim().toUpperCase();
+    if (statusUpper == 'COMPLETED' ||
+        statusUpper == 'DONE' ||
+        statusUpper == 'SELESAI') {
+      final endDt = parseLocalDate(
+        m['tgl_selesai'] ?? m['tanggal_selesai'] ?? m['approved_at'],
+      );
+      if (endDt != null) {
+        m['tgl_selesai'] = toYmd(endDt);
+      }
+    } else {
+      m['tgl_selesai'] = null;
+    }
+
+    // [MODIFIKASI] Normalisasi status keterlambatan submit tindakan (boolean)
+    m['is_terlambat'] = m['is_terlambat'] == true;
+
+    // [MODIFIKASI] Ambil keterangan dan bukti tindak lanjut dari laporan atau tabel evidence, pisahkan LAPORAN vs TINDAKAN
     m['keterangan_tindakan'] = m['keterangan_tindakan'] ?? m['catatan_tindakan'];
     if (m['evidence'] is List && (m['evidence'] as List).isNotEmpty) {
       final evList = (m['evidence'] as List).whereType<Map>().toList();
-      if (evList.isNotEmpty) {
-        final firstEv = evList.first;
-        final reportFileName = firstEv['original_name']?.toString() ?? firstEv['file_path']?.toString() ?? '';
+      final pelaporNik = m['id_nik_pelapor']?.toString().trim() ?? '';
+
+      Map? reportEv;
+      Map? actionEv;
+      for (final e in evList.reversed) {
+        final evType = e['evidence_type']?.toString().trim().toUpperCase() ?? '';
+        final uploadedBy = e['uploaded_by']?.toString().trim() ?? '';
+        final hasActionId = e['id_detail_tindakan'] != null;
+
+        final isReportEv = evType == 'LAPORAN' ||
+            (evType.isEmpty && !hasActionId && uploadedBy == pelaporNik);
+        final isActionEv = evType == 'TINDAKAN' ||
+            hasActionId ||
+            (evType.isEmpty && uploadedBy != pelaporNik);
+
+        if (reportEv == null && isReportEv) {
+          reportEv = e;
+        }
+        if (actionEv == null && isActionEv) {
+          actionEv = e;
+        }
+        if (reportEv != null && actionEv != null) break;
+      }
+
+      if (reportEv != null) {
+        final reportFileName =
+            reportEv['original_name']?.toString() ?? reportEv['file_path']?.toString() ?? '';
         if (m['bukti'] == null || m['bukti'].toString().isEmpty || m['bukti'] == '-') {
           m['bukti'] = reportFileName;
         }
-        final evId = firstEv['id_evidence']?.toString() ?? m['id_evidence']?.toString();
+        final evId = reportEv['id_evidence']?.toString() ?? m['id_evidence']?.toString();
         if (evId != null && evId.isNotEmpty) {
           m['id_evidence'] = evId;
           m['bukti_url'] = '${ApiService.baseUrl}/evidence/file/$evId';
-        } else if (firstEv['file_path'] != null) {
-          m['bukti_url'] = '${ApiService.rootUrl}/storage/evidence/${firstEv['file_path']}';
+        } else if (reportEv['file_path'] != null) {
+          m['bukti_url'] = '${ApiService.rootUrl}/storage/evidence/${reportEv['file_path']}';
         }
+      }
 
-        Map? actionEv;
-        for (final e in evList.reversed) {
-          if (e['id_detail_tindakan'] != null || evList.length > 1) {
-            actionEv = e;
-            break;
-          }
+      if (actionEv != null) {
+        final actFileName =
+            actionEv['original_name']?.toString() ?? actionEv['file_path']?.toString() ?? '';
+        if (m['bukti_tindakan'] == null ||
+            m['bukti_tindakan'].toString().isEmpty ||
+            m['bukti_tindakan'] == '-') {
+          m['bukti_tindakan'] = actFileName;
         }
-        if (actionEv != null && actionEv != firstEv) {
-          final actFileName = actionEv['original_name']?.toString() ?? actionEv['file_path']?.toString() ?? '';
-          if (m['bukti_tindakan'] == null || m['bukti_tindakan'].toString().isEmpty || m['bukti_tindakan'] == '-') {
-            m['bukti_tindakan'] = actFileName;
-          }
-          final actEvId = actionEv['id_evidence']?.toString();
-          if (actEvId != null && actEvId.isNotEmpty) {
-            m['id_evidence_tindakan'] = actEvId;
-            m['bukti_tindakan_url'] = '${ApiService.baseUrl}/evidence/file/$actEvId';
-          } else if (actionEv['file_path'] != null) {
-            m['bukti_tindakan_url'] = '${ApiService.rootUrl}/storage/evidence/${actionEv['file_path']}';
-          }
+        final actEvId = actionEv['id_evidence']?.toString();
+        if (actEvId != null && actEvId.isNotEmpty) {
+          m['id_evidence_tindakan'] = actEvId;
+          m['bukti_tindakan_url'] = '${ApiService.baseUrl}/evidence/file/$actEvId';
+        } else if (actionEv['file_path'] != null) {
+          m['bukti_tindakan_url'] =
+              '${ApiService.rootUrl}/storage/evidence/${actionEv['file_path']}';
         }
       }
     }
@@ -421,12 +482,22 @@ class LaporanController extends GetxController {
           try {
             final formData = FormData.fromMap({
               'id_laporan': reportId,
+              'evidence_type': 'LAPORAN',
               'file': MultipartFile.fromBytes(
                 buktiBytes,
                 filename: buktiFilename ?? 'bukti_laporan.jpg',
               ),
             });
             await dio.post('/evidence', data: formData);
+          } on DioException catch (e) {
+            final errMsg = e.response?.data?['message']?.toString() ??
+                'Laporan tersimpan, tetapi bukti gagal diunggah.';
+            Get.snackbar(
+              'Peringatan Bukti',
+              errMsg,
+              backgroundColor: Colors.orange,
+              colorText: Colors.white,
+            );
           } catch (e) {
             debugPrint('Gagal upload evidence: $e');
           }
@@ -500,12 +571,22 @@ class LaporanController extends GetxController {
           try {
             final formData = FormData.fromMap({
               'id_laporan': idLaporan,
+              'evidence_type': 'LAPORAN',
               'file': MultipartFile.fromBytes(
                 buktiBytes,
                 filename: buktiFilename ?? 'bukti_laporan.jpg',
               ),
             });
             await dio.post('/evidence', data: formData);
+          } on DioException catch (e) {
+            final errMsg = e.response?.data?['message']?.toString() ??
+                'Laporan diperbarui, tetapi bukti gagal diunggah.';
+            Get.snackbar(
+              'Peringatan Bukti',
+              errMsg,
+              backgroundColor: Colors.orange,
+              colorText: Colors.white,
+            );
           } catch (e) {
             debugPrint('Gagal upload evidence saat edit: $e');
           }

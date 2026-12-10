@@ -308,7 +308,7 @@ class MasterDataStore extends GetxController {
 
     // [MODIFIKASI] Hanya gunakan default permission jika role belum pernah diatur hak aksesnya sama sekali (raw == null)
     if (raw == null) {
-      if (roleId == 'R-01' || roleNameLower == 'admin' || roleNameLower == 'superadmin') {
+      if (roleId == 'ROLE-01' || roleId == 'R-01' || roleNameLower == 'admin' || roleNameLower == 'superadmin') {
         return allPermissions.toSet();
       }
       return {
@@ -386,20 +386,20 @@ class MasterDataStore extends GetxController {
   // [MODIFIKASI] Sinkronisasi fallback data demo awal dengan data seeder PostgreSQL backend
   void _seedDemoData() {
     listUnit.assignAll([
-      {'id_unit': 'U-IT', 'nama_unit': 'Information Technology'},
-      {'id_unit': 'U-PENDAFTARAN', 'nama_unit': 'Pendaftaran & Rekam Medis'},
-      {'id_unit': 'U-UMUM', 'nama_unit': 'Umum & Fasilitas'},
+      {'id_unit': 'UNIT-01', 'nama_unit': 'Information Technology'},
+      {'id_unit': 'UNIT-02', 'nama_unit': 'Umum & Fasilitas'},
+      {'id_unit': 'UNIT-03', 'nama_unit': 'Pendaftaran & Rekam Medis'},
     ]);
 
     listRole.assignAll([
       {
-        'id_role': 'R-01',
+        'id_role': 'ROLE-01',
         'nama_role': 'Admin',
         'permissions': [wildcardPermission],
         'created_at': '2026-10-02T08:10:00',
       },
       {
-        'id_role': 'R-02',
+        'id_role': 'ROLE-02',
         'nama_role': 'User',
         'permissions': [
           'laporan.lihat',
@@ -434,6 +434,18 @@ class MasterDataStore extends GetxController {
         'jenis_kategori': 'Komplain Layanan',
         'created_at': '2026-10-03T09:05:00',
       },
+      {
+        'id_kategori': 'KAT-04',
+        'nama_kategori': 'Informasi',
+        'jenis_kategori': 'Informasi',
+        'created_at': '2026-10-03T09:10:00',
+      },
+      {
+        'id_kategori': 'KAT-05',
+        'nama_kategori': 'Arahan Direksi / Mandat',
+        'jenis_kategori': 'Arahan Direksi / Mandat',
+        'created_at': '2026-10-03T09:15:00',
+      },
     ]);
 
     listPrioritas.assignAll([
@@ -447,29 +459,29 @@ class MasterDataStore extends GetxController {
       {
         'id_nik': 'NIK-001',
         'nama_karyawan': 'Admin IT',
-        'id_unit': 'U-IT',
-        'id_role': 'R-01',
+        'id_unit': 'UNIT-01',
+        'id_role': 'ROLE-01',
         'last_login': '2026-11-19T08:00:00',
       },
       {
         'id_nik': 'NIK-002',
         'nama_karyawan': 'Siti Aminah',
-        'id_unit': 'U-PENDAFTARAN',
-        'id_role': 'R-02',
+        'id_unit': 'UNIT-03',
+        'id_role': 'ROLE-02',
         'last_login': '2026-11-19T08:00:00',
       },
       {
         'id_nik': 'NIK-003',
         'nama_karyawan': 'Budi Teknisi',
-        'id_unit': 'U-UMUM',
-        'id_role': 'R-02',
+        'id_unit': 'UNIT-02',
+        'id_role': 'ROLE-02',
         'last_login': null,
       },
       {
         'id_nik': 'NIK-004',
         'nama_karyawan': 'Andi IT',
-        'id_unit': 'U-IT',
-        'id_role': 'R-02',
+        'id_unit': 'UNIT-01',
+        'id_role': 'ROLE-02',
         'last_login': '2026-11-19T08:00:00',
       },
     ]);

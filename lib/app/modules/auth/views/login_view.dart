@@ -4,8 +4,8 @@ import 'package:get/get.dart';
 
 import '../controllers/auth_controller.dart';
 import '../../../core/theme/app_colors.dart';
-// [MODIFIKASI] Import dialog reset/lupa kata sandi
-import '../../../global_widgets/password_requirement_widget.dart';
+// [MODIFIKASI] Nonaktifkan fitur Lupa kata sandi sementara sesuai permintaan
+// import '../../../global_widgets/password_requirement_widget.dart';
 
 // Palet khusus halaman login agar terasa lebih tenang dan premium tanpa
 // mengubah warna brand utama aplikasi.
@@ -474,33 +474,34 @@ class _LoginForm extends StatelessWidget {
                 ),
               ),
             ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            // [MODIFIKASI] Membuka dialog Lupa Kata Sandi / Reset Password
-            onPressed: () async {
-              final initialNik = controller.usernameController.text.trim();
-              final success = await showResetPasswordDialog(
-                context,
-                initialNik: initialNik.isNotEmpty ? initialNik : null,
-              );
-              if (success == true) {
-                controller.passwordController.clear();
-              }
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            child: const Text('Lupa kata sandi?'),
-          ),
-        ),
+        // [MODIFIKASI] Fitur Lupa kata sandi dinonaktifkan sementara (dikomen sesuai permintaan)
+        // Align(
+        //   alignment: Alignment.centerRight,
+        //   child: TextButton(
+        //     // [MODIFIKASI] Membuka dialog Lupa Kata Sandi / Reset Password
+        //     onPressed: () async {
+        //       final initialNik = controller.usernameController.text.trim();
+        //       final success = await showResetPasswordDialog(
+        //         context,
+        //         initialNik: initialNik.isNotEmpty ? initialNik : null,
+        //       );
+        //       if (success == true) {
+        //         controller.passwordController.clear();
+        //       }
+        //     },
+        //     style: TextButton.styleFrom(
+        //       foregroundColor: AppColors.primary,
+        //       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        //       minimumSize: Size.zero,
+        //       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        //       textStyle: const TextStyle(
+        //         fontSize: 12,
+        //         fontWeight: FontWeight.w600,
+        //       ),
+        //     ),
+        //     child: const Text('Lupa kata sandi?'),
+        //   ),
+        // ),
         const SizedBox(height: 16),
         Obx(
           () => Container(
