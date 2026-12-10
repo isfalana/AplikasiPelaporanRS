@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- [MODIFIKASI] Izin akses kamera untuk pengambilan bukti foto langsung di Android -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="aplikasilaporan"
         android:name="${applicationName}"

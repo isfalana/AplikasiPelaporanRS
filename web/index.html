@@ -173,10 +173,12 @@
       });
     };
 
-    // [MODIFIKASI] Live Camera Viewfinder Modal untuk Pengambilan Bukti Langsung dari Kamera Perangkat
+    // [MODIFIKASI] Live Camera Viewfinder Modal untuk Semua Perangkat (Desktop Web & Mobile Web via WebRTC)
     window.openWebCameraCapture = function() {
       return new Promise(function(resolve) {
-        // Fallback picker jika getUserMedia tidak didukung atau peramban tidak aman
+        var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+
+        // Fallback file input khusus mobile bila WebRTC tidak tersedia
         function fallbackInput() {
           var input = document.createElement('input');
           input.type = 'file';
@@ -186,7 +188,7 @@
           document.body.appendChild(input);
           input.onchange = function(e) {
             var file = e.target.files && e.target.files[0];
-            document.body.removeChild(input);
+            if (input.parentNode) document.body.removeChild(input);
             if (!file) { resolve(null); return; }
             var reader = new FileReader();
             reader.onload = function(evt) {
@@ -202,12 +204,31 @@
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          fallbackInput();
+          if (isMobile) {
+            fallbackInput();
+          } else {
+            resolve({
+              error: window.isSecureContext ? 'unsupported' : 'insecure_context',
+              message: window.isSecureContext
+                ? 'Browser ini tidak mendukung akses kamera langsung.'
+                : 'Akses kamera di browser membutuhkan koneksi HTTPS atau localhost.'
+            });
+          }
           return;
         }
 
         var currentStream = null;
-        var facingMode = 'environment'; // Kamera belakang default untuk foto bukti
+        var facingMode = isMobile ? 'environment' : 'user';
+        var videoDevices = [];
+        var currentDeviceIndex = 0;
+        var isResolved = false;
+
+        function finish(result) {
+          if (isResolved) return;
+          isResolved = true;
+          cleanup();
+          resolve(result);
+        }
 
         var overlay = document.createElement('div');
         overlay.id = 'permata-camera-modal';
@@ -230,6 +251,12 @@
         video.style.cssText = 'width:100%;height:100%;object-fit:cover;';
         videoContainer.appendChild(video);
 
+        // Status loading kamera
+        var loadingBanner = document.createElement('div');
+        loadingBanner.style.cssText = 'position:absolute;color:rgba(255,255,255,0.85);font-size:13px;background:rgba(0,0,0,0.6);padding:8px 14px;border-radius:20px;';
+        loadingBanner.textContent = 'Mengaktifkan kamera...';
+        videoContainer.appendChild(loadingBanner);
+
         // Frame guide
         var guide = document.createElement('div');
         guide.style.cssText = 'position:absolute;top:10%;left:8%;right:8%;bottom:10%;border:2px dashed rgba(255,255,255,0.45);border-radius:14px;pointer-events:none;';
@@ -240,12 +267,24 @@
         // Controls
         var footer = document.createElement('div');
         footer.style.cssText = 'width:100%;max-width:680px;display:flex;justify-content:space-around;align-items:center;padding:12px 0 16px;';
-        footer.innerHTML = '<button id="permata-cam-flip" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:10px 18px;border-radius:24px;cursor:pointer;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;">🔄 Balik Kamera</button><button id="permata-cam-capture" style="background:linear-gradient(135deg, #6366F1, #8B5CF6);border:4px solid #fff;box-shadow:0 0 20px rgba(99,102,241,0.7);color:#fff;width:72px;height:72px;border-radius:50%;cursor:pointer;font-size:26px;display:flex;align-items:center;justify-content:center;">📸</button><button id="permata-cam-cancel" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:10px 18px;border-radius:24px;cursor:pointer;font-size:13px;font-weight:600;">Batal</button>';
+        footer.innerHTML = '<button id="permata-cam-flip" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:10px 18px;border-radius:24px;cursor:pointer;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;">🔄 Ganti Kamera</button><button id="permata-cam-capture" style="background:linear-gradient(135deg, #6366F1, #8B5CF6);border:4px solid #fff;box-shadow:0 0 20px rgba(99,102,241,0.7);color:#fff;width:72px;height:72px;border-radius:50%;cursor:pointer;font-size:26px;display:flex;align-items:center;justify-content:center;">📸</button><button id="permata-cam-cancel" style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:10px 18px;border-radius:24px;cursor:pointer;font-size:13px;font-weight:600;">Batal</button>';
         overlay.appendChild(footer);
 
         document.body.appendChild(overlay);
 
+        function onKeyDown(e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            finish(null);
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            capturePhoto();
+          }
+        }
+        document.addEventListener('keydown', onKeyDown);
+
         function cleanup() {
+          document.removeEventListener('keydown', onKeyDown);
           if (currentStream) {
             currentStream.getTracks().forEach(function(t) { t.stop(); });
             currentStream = null;
@@ -255,60 +294,154 @@
           }
         }
 
-        function startCamera(mode) {
-          if (currentStream) {
-            currentStream.getTracks().forEach(function(t) { t.stop(); });
-          }
-          navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: mode,
-              width: { ideal: 1920 },
-              height: { ideal: 1080 }
-            },
-            audio: false
-          }).then(function(stream) {
-            currentStream = stream;
-            video.srcObject = stream;
-          }).catch(function(err) {
-            console.warn('[Camera] getUserMedia tidak dapat dibuka, beralih ke pemilih kamera:', err);
-            cleanup();
-            fallbackInput();
-          });
+        function refreshVideoDevices(stream) {
+          if (!navigator.mediaDevices.enumerateDevices) return;
+          navigator.mediaDevices.enumerateDevices().then(function(devices) {
+            videoDevices = (devices || []).filter(function(d) {
+              return d.kind === 'videoinput';
+            });
+            try {
+              var tracks = stream.getVideoTracks();
+              if (tracks && tracks.length > 0 && tracks[0].getSettings) {
+                var activeId = tracks[0].getSettings().deviceId;
+                if (activeId) {
+                  for (var i = 0; i < videoDevices.length; i++) {
+                    if (videoDevices[i].deviceId === activeId) {
+                      currentDeviceIndex = i;
+                      break;
+                    }
+                  }
+                }
+              }
+            } catch (_) {}
+          }).catch(function() {});
         }
 
-        startCamera(facingMode);
+        async function startCamera(options) {
+          if (currentStream) {
+            currentStream.getTracks().forEach(function(t) { t.stop(); });
+            currentStream = null;
+          }
+          if (loadingBanner) loadingBanner.style.display = 'block';
 
-        document.getElementById('permata-cam-close').onclick = function() {
-          cleanup();
-          resolve(null);
-        };
-        document.getElementById('permata-cam-cancel').onclick = function() {
-          cleanup();
-          resolve(null);
-        };
-        document.getElementById('permata-cam-flip').onclick = function() {
-          facingMode = (facingMode === 'environment') ? 'user' : 'environment';
-          startCamera(facingMode);
-        };
-        document.getElementById('permata-cam-capture').onclick = function() {
-          try {
-            var canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth || 1280;
-            canvas.height = video.videoHeight || 720;
-            var ctx = canvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          var constraintsList = [];
+          if (options && options.deviceId) {
+            constraintsList.push({
+              video: {
+                deviceId: { exact: options.deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              },
+              audio: false
+            });
+          } else if (isMobile) {
+            constraintsList.push({
+              video: {
+                facingMode: { ideal: (options && options.mode) || facingMode },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              },
+              audio: false
+            });
+          } else {
+            constraintsList.push({
+              video: {
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              },
+              audio: false
+            });
+          }
+          // Universal fallback jika resolusi atau facingMode tidak didukung webcam perangkat
+          constraintsList.push({ video: true, audio: false });
+
+          var lastErr = null;
+          for (var i = 0; i < constraintsList.length; i++) {
+            try {
+              var stream = await navigator.mediaDevices.getUserMedia(constraintsList[i]);
+              currentStream = stream;
+              video.srcObject = stream;
+              video.play().catch(function() {});
+              if (loadingBanner) loadingBanner.style.display = 'none';
+              refreshVideoDevices(stream);
+              return;
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+
+          var errName = (lastErr && lastErr.name) ? lastErr.name : '';
+          var errMsg = (lastErr && lastErr.message) ? lastErr.message : '';
+          console.warn('[Camera] getUserMedia gagal:', errName, errMsg);
+
+          if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+            finish({ error: 'permission_denied', message: errMsg });
+          } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+            finish({ error: 'no_camera', message: errMsg });
+          } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+            finish({ error: 'camera_in_use', message: errMsg });
+          } else if (isMobile) {
             cleanup();
-            resolve({
+            isResolved = true;
+            fallbackInput();
+          } else {
+            finish({ error: 'camera_failed', message: errMsg });
+          }
+        }
+
+        function capturePhoto() {
+          if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+            return;
+          }
+          try {
+            var maxDim = 1280;
+            var vw = video.videoWidth;
+            var vh = video.videoHeight;
+            var cw = vw;
+            var ch = vh;
+            if (vw > maxDim || vh > maxDim) {
+              if (vw > vh) {
+                ch = Math.round((vh * maxDim) / vw);
+                cw = maxDim;
+              } else {
+                cw = Math.round((vw * maxDim) / vh);
+                ch = maxDim;
+              }
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = cw;
+            canvas.height = ch;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, cw, ch);
+            var dataUrl = canvas.toDataURL('image/jpeg', 0.80);
+            finish({
               name: 'foto_kamera_' + Date.now() + '.jpg',
               dataUrl: dataUrl
             });
           } catch (e) {
             console.error('[Camera] Gagal mengambil foto:', e);
-            cleanup();
-            resolve(null);
+            finish({ error: 'capture_failed', message: (e && e.message) ? e.message : '' });
+          }
+        }
+
+        startCamera({ mode: facingMode });
+
+        document.getElementById('permata-cam-close').onclick = function() {
+          finish(null);
+        };
+        document.getElementById('permata-cam-cancel').onclick = function() {
+          finish(null);
+        };
+        document.getElementById('permata-cam-flip').onclick = function() {
+          if (!isMobile && videoDevices.length > 1) {
+            currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+            startCamera({ deviceId: videoDevices[currentDeviceIndex].deviceId });
+          } else {
+            facingMode = (facingMode === 'environment') ? 'user' : 'environment';
+            startCamera({ mode: facingMode });
           }
         };
+        document.getElementById('permata-cam-capture').onclick = capturePhoto;
       });
     };
   </script>

@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/theme/app_colors.dart';
 import 'bukti_preview.dart';
+// [MODIFIKASI] Gunakan conditional helper kamera desktop agar kompatibel Web & native Desktop
+import 'camera/desktop_camera_helper.dart';
 import 'camera/web_camera_helper.dart';
 import 'compression/file_compress_helper.dart';
 
@@ -25,12 +27,13 @@ class ImageUploadField extends StatelessWidget {
     this.imageUrl,
     this.idEvidence,
     this.label = 'Upload bukti',
-    this.hint = 'Gambar (JPG, PNG, WEBP) atau dokumen (PDF, DOC, XLS) · Maks. 5 MB',
+    // [MODIFIKASI] Ukuran maksimal bukti diperbarui menjadi 2 MB
+    this.hint = 'Gambar (JPG, PNG, WEBP) atau dokumen (PDF, DOC, XLS) · Maks. 2 MB',
   });
 
-  /// [MODIFIKASI] Batas maksimal ukuran file (5 MB) untuk mencegah kelebihan beban server
-  static const int maxFileSizeBytes = 5 * 1024 * 1024;
-  static const String maxFileSizeText = '5 MB';
+  /// [MODIFIKASI] Batas maksimal ukuran file (2 MB) untuk mencegah kelebihan beban server
+  static const int maxFileSizeBytes = 2 * 1024 * 1024;
+  static const String maxFileSizeText = '2 MB';
 
   /// Nama file yang sedang terpilih.
   final String fileName;
@@ -50,11 +53,8 @@ class ImageUploadField extends StatelessWidget {
 
   bool get _hasFile => bytes != null || fileName.trim().isNotEmpty || (imageUrl != null && imageUrl!.trim().isNotEmpty);
 
-  bool get _supportsCamera {
-    if (kIsWeb) return true;
-    return defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-  }
+  // [MODIFIKASI] Opsi kamera tersedia di semua perangkat (Mobile, Web, dan Desktop)
+  bool get _supportsCamera => true;
 
   @override
   Widget build(BuildContext context) {
@@ -295,11 +295,11 @@ class ImageUploadField extends StatelessWidget {
         ),
       ),
     );
-    if (source == null) return;
+    if (source == null || !context.mounted) return;
     if (source == 'gallery') {
-      await _pickImage(ImageSource.gallery);
+      await _pickImage(context, ImageSource.gallery);
     } else if (source == 'camera') {
-      await _pickImage(ImageSource.camera);
+      await _pickImage(context, ImageSource.camera);
     } else if (source == 'document') {
       await _pickDocument();
     }
@@ -359,11 +359,12 @@ class ImageUploadField extends StatelessWidget {
           : file.name;
       var chosenBytes = data;
 
-      // [MODIFIKASI] Kompresi otomatis untuk gambar atau foto dokumen yang diunggah
+      // [MODIFIKASI] Kompresi otomatis multi-tahap untuk gambar atau foto dokumen yang diunggah agar <= 2 MB
       if (FileCompressHelper.isImageFile(chosenName)) {
         final compressed = await FileCompressHelper.compressIfImage(
           fileName: chosenName,
           bytes: chosenBytes,
+          maxBytes: maxFileSizeBytes,
         );
         if (compressed.wasCompressed) {
           chosenName = compressed.fileName;
@@ -382,7 +383,7 @@ class ImageUploadField extends StatelessWidget {
         }
       }
 
-      // Validasi batas ukuran file dokumen (maks. 5 MB) setelah kompresi
+      // Validasi batas ukuran file dokumen (maks. 2 MB) setelah kompresi
       if (chosenBytes.lengthInBytes > maxFileSizeBytes) {
         Get.snackbar(
           'Ukuran File Terlalu Besar',
@@ -411,12 +412,43 @@ class ImageUploadField extends StatelessWidget {
     }
   }
 
-  Future<void> _pickImage(ImageSource source) async {
+  Future<void> _pickImage(BuildContext context, ImageSource source) async {
     try {
-      // [MODIFIKASI] Buka kamera perangkat langsung via live viewfinder WebRTC jika di platform Web
+      // [MODIFIKASI] Buka kamera perangkat langsung via live viewfinder WebRTC jika di platform Web (Desktop/Mobile Browser)
       if (kIsWeb && source == ImageSource.camera) {
         final camResult = await WebCameraHelper.openCamera();
         if (camResult == null) return;
+
+        final errCode = camResult['error']?.toString();
+        if (errCode != null && errCode.isNotEmpty) {
+          final customMsg = camResult['message']?.toString() ?? '';
+          final errMessage = switch (errCode) {
+            'insecure_context' =>
+              'Akses kamera di browser membutuhkan HTTPS atau akses melalui localhost.',
+            'permission_denied' =>
+              'Izin kamera ditolak oleh browser. Aktifkan izin kamera di pengaturan situs lalu coba lagi.',
+            'no_camera' =>
+              'Tidak ada kamera yang terdeteksi pada perangkat ini.',
+            'camera_in_use' =>
+              'Kamera sedang digunakan oleh aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.',
+            'unsupported' =>
+              'Browser ini tidak mendukung akses kamera secara langsung.',
+            _ => customMsg.isNotEmpty
+                ? customMsg
+                : 'Gagal membuka kamera perangkat.',
+          };
+          Get.snackbar(
+            'Kamera Tidak Tersedia',
+            errMessage,
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: AppColors.warning,
+            colorText: AppColors.white,
+            margin: const EdgeInsets.all(16),
+            duration: const Duration(seconds: 5),
+          );
+          return;
+        }
+
         var name = camResult['name']?.toString() ??
             'foto_kamera_${DateTime.now().millisecondsSinceEpoch}.jpg';
         final dataUrl = camResult['dataUrl']?.toString() ?? '';
@@ -425,17 +457,64 @@ class ImageUploadField extends StatelessWidget {
             dataUrl.contains(',') ? dataUrl.split(',').last : dataUrl;
         var data = base64Decode(base64Str);
 
-        // [MODIFIKASI] Kompresi otomatis hasil kamera
+        // [MODIFIKASI] Kompresi otomatis multi-tahap hasil kamera agar <= 2 MB
         final compressed = await FileCompressHelper.compressIfImage(
           fileName: name,
           bytes: data,
+          maxBytes: maxFileSizeBytes,
         );
         if (compressed.wasCompressed) {
           name = compressed.fileName;
           data = compressed.bytes;
         }
 
-        // Validasi batas ukuran file foto (maks. 5 MB) sebelum diproses
+        // Validasi batas ukuran file foto (maks. 2 MB) sebelum diproses
+        if (data.lengthInBytes > maxFileSizeBytes) {
+          Get.snackbar(
+            'Ukuran Foto Terlalu Besar',
+            'Foto berukuran ${buktiFileSize(data)}, melebihi batas maksimal $maxFileSizeText. Silakan sesuaikan atau kompres foto sebelum diunggah.',
+            snackPosition: SnackPosition.BOTTOM,
+            backgroundColor: AppColors.error,
+            colorText: AppColors.white,
+            margin: const EdgeInsets.all(16),
+            icon: const Icon(Icons.warning_amber_rounded, color: AppColors.white),
+            duration: const Duration(seconds: 4),
+          );
+          return;
+        }
+
+        onChanged(name, data);
+        return;
+      }
+
+      // [MODIFIKASI] Buka kamera langsung di aplikasi Desktop (Windows / macOS / Linux) menggunakan dialog kamera native
+      if (!kIsWeb &&
+          source == ImageSource.camera &&
+          (defaultTargetPlatform == TargetPlatform.windows ||
+              defaultTargetPlatform == TargetPlatform.linux ||
+              defaultTargetPlatform == TargetPlatform.macOS)) {
+        if (!context.mounted) return;
+        final camResult = await showDialog<Map<String, dynamic>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const DesktopCameraDialog(),
+        );
+        if (camResult == null) return;
+        var name = camResult['name']?.toString() ??
+            'foto_kamera_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        var data = camResult['bytes'] as Uint8List?;
+        if (data == null || data.isEmpty) return;
+
+        final compressed = await FileCompressHelper.compressIfImage(
+          fileName: name,
+          bytes: data,
+          maxBytes: maxFileSizeBytes,
+        );
+        if (compressed.wasCompressed) {
+          name = compressed.fileName;
+          data = compressed.bytes;
+        }
+
         if (data.lengthInBytes > maxFileSizeBytes) {
           Get.snackbar(
             'Ukuran Foto Terlalu Besar',
@@ -456,8 +535,8 @@ class ImageUploadField extends StatelessWidget {
 
       final picked = await ImagePicker().pickImage(
         source: source,
-        imageQuality: 85,
-        maxWidth: 1600,
+        imageQuality: 78,
+        maxWidth: 1280,
       );
       if (picked == null) return;
       var data = await picked.readAsBytes();
@@ -465,10 +544,11 @@ class ImageUploadField extends StatelessWidget {
           ? 'bukti_${DateTime.now().millisecondsSinceEpoch}.jpg'
           : picked.name;
 
-      // [MODIFIKASI] Kompresi otomatis untuk foto galeri
+      // [MODIFIKASI] Kompresi otomatis multi-tahap untuk foto galeri/kamera mobile agar <= 2 MB
       final compressed = await FileCompressHelper.compressIfImage(
         fileName: name,
         bytes: data,
+        maxBytes: maxFileSizeBytes,
       );
       if (compressed.wasCompressed) {
         name = compressed.fileName;
@@ -487,7 +567,7 @@ class ImageUploadField extends StatelessWidget {
         );
       }
 
-      // Validasi batas ukuran file foto (maks. 5 MB) sebelum diproses
+      // Validasi batas ukuran file foto (maks. 2 MB) sebelum diproses
       if (data.lengthInBytes > maxFileSizeBytes) {
         Get.snackbar(
           'Ukuran Foto Terlalu Besar',

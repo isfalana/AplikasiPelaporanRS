@@ -323,6 +323,14 @@ class DashboardView extends GetView<DashboardController> {
             label: prioritas,
             color: priorityColor,
           ),
+        // [MODIFIKASI] Tampilkan penanda terlambat pada card laporan di Dashboard
+        if (laporan['is_terlambat'] == true ||
+            laporan['is_terlambat']?.toString().trim().toLowerCase() == 'true')
+          const ReportMetaChip(
+            icon: Icons.schedule_rounded,
+            label: 'Terlambat',
+            color: AppColors.error,
+          ),
       ],
       infoItems: [
         ReportInfoItem(

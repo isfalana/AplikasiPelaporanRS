@@ -14,14 +14,24 @@ Future<Map<String, dynamic>?> openDeviceCameraWeb() async {
     final promise = js.context.callMethod('openWebCameraCapture', []);
     if (promise == null) return null;
 
+    // [MODIFIKASI] Callback Promise langsung (dart:js membungkus closure secara otomatis) dengan guard isCompleted
     promise.callMethod('then', [
       (dynamic result) {
+        if (completer.isCompleted) return;
         if (result == null) {
           completer.complete(null);
           return;
         }
         try {
           final jsObj = js.JsObject.fromBrowserObject(result);
+          final errorCode = jsObj['error']?.toString();
+          if (errorCode != null && errorCode.isNotEmpty) {
+            completer.complete({
+              'error': errorCode,
+              'message': jsObj['message']?.toString() ?? '',
+            });
+            return;
+          }
           final name = jsObj['name']?.toString() ?? 'foto_kamera.jpg';
           final dataUrl = jsObj['dataUrl']?.toString() ?? '';
           completer.complete({
@@ -30,7 +40,7 @@ Future<Map<String, dynamic>?> openDeviceCameraWeb() async {
           });
         } catch (e) {
           debugPrint('[WebCamera] Gagal memparsing hasil kamera: $e');
-          completer.complete(null);
+          if (!completer.isCompleted) completer.complete(null);
         }
       }
     ]);
@@ -38,7 +48,7 @@ Future<Map<String, dynamic>?> openDeviceCameraWeb() async {
     promise.callMethod('catch', [
       (dynamic err) {
         debugPrint('[WebCamera] Error tangkapan kamera: $err');
-        completer.complete(null);
+        if (!completer.isCompleted) completer.complete(null);
       }
     ]);
 

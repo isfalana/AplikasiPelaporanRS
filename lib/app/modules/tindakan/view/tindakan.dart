@@ -122,6 +122,8 @@ class _TindakanContent extends GetView<TindakanController> {
         // [MODIFIKASI] Tampilkan nama karyawan PIC berdasarkan NIK, bukan hanya kode NIK
         ('PIC', controller.picLabel(report)),
         ('Prioritas', _value(report, 'prioritas')),
+        // [MODIFIKASI] Tampilkan ketepatan waktu tindak lanjut awal
+        ('Ketepatan waktu', _lateStatusLabel(report)),
       ];
 
       // Satu-satunya bukti pada form ini adalah bukti dari pelapor.
@@ -666,6 +668,26 @@ class _TindakanContent extends GetView<TindakanController> {
                             ),
                           ),
                         ),
+                        // [MODIFIKASI] Tampilkan badge Terlambat bila submit awal melebihi deadline
+                        if (_isLateReport(report))
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.error.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'Terlambat',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                     const Padding(
@@ -924,6 +946,13 @@ class _ReportCard extends StatelessWidget {
                 : 'Dikembalikan untuk Perbaikan',
             color: Colors.redAccent,
           ),
+        // [MODIFIKASI] Tampilkan penanda terlambat pada card daftar tindakan
+        if (_isLateReport(report))
+          const ReportMetaChip(
+            icon: Icons.schedule_rounded,
+            label: 'Terlambat',
+            color: AppColors.error,
+          ),
       ],
       infoItems: [
         ReportInfoItem(
@@ -1085,4 +1114,25 @@ Color _statusColor(String? status) {
     'On Progress' => AppColors.info,
     _ => AppColors.warning,
   };
+}
+
+// [MODIFIKASI] Helper status keterlambatan submit tindakan awal
+bool _isLateReport(Map<String, dynamic> report) {
+  final raw = report['is_terlambat'];
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  if (raw is String) {
+    final normalized = raw.trim().toLowerCase();
+    return normalized == 'true' || normalized == '1';
+  }
+  return false;
+}
+
+String _lateStatusLabel(Map<String, dynamic> report) {
+  if (_isLateReport(report)) return 'Terlambat';
+  final firstSubmit = report['first_submitted_at']?.toString().trim();
+  if (firstSubmit != null && firstSubmit.isNotEmpty) {
+    return 'Tepat Waktu';
+  }
+  return '-';
 }

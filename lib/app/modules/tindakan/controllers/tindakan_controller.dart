@@ -345,8 +345,8 @@ class TindakanController extends GetxController {
     }
 
     // Role Admin boleh melihat semua laporan
-    final role = laporanController.master.employeeRole(nik);
-    if (role == 'R-01' || role.toLowerCase().contains('admin')) {
+    final role = laporanController.master.employeeRole(nik).toUpperCase();
+    if (role == 'ROLE-01' || role == 'R-01' || role.contains('ADMIN')) {
       return true;
     }
 
@@ -385,11 +385,23 @@ class TindakanController extends GetxController {
     buktiTindakanBytes.value = null;
     buktiTindakanUrl.value = report['bukti_tindakan_url']?.toString() ?? '';
 
-    // Pastikan bukti_url pelapor juga tersimpan di report jika belum ada
+    // [MODIFIKASI] Hanya petakan evidence bertipe LAPORAN untuk bukti laporan pelapor
     if ((report['bukti_url'] == null || report['bukti_url'].toString().isEmpty) && report['evidence'] is List) {
       final evList = (report['evidence'] as List).whereType<Map>().toList();
-      if (evList.isNotEmpty) {
-        final evId = evList.first['id_evidence']?.toString();
+      final pelaporNik = report['id_nik_pelapor']?.toString().trim() ?? '';
+      Map? reportEv;
+      for (final ev in evList.reversed) {
+        final evType = ev['evidence_type']?.toString().trim().toUpperCase() ?? '';
+        final uploadedBy = ev['uploaded_by']?.toString().trim() ?? '';
+        final hasActionId = ev['id_detail_tindakan'] != null;
+        if (evType == 'LAPORAN' ||
+            (evType.isEmpty && !hasActionId && uploadedBy == pelaporNik)) {
+          reportEv = ev;
+          break;
+        }
+      }
+      if (reportEv != null) {
+        final evId = reportEv['id_evidence']?.toString();
         if (evId != null && evId.isNotEmpty) {
           report['bukti_url'] = '${ApiService.baseUrl}/evidence/file/$evId';
           report['id_evidence'] = evId;
@@ -631,19 +643,20 @@ class TindakanController extends GetxController {
       return 'Bukti dokumen/foto tindak lanjut wajib diunggah sebelum menyimpan.';
     }
 
-    // [MODIFIKASI] Validasi batasan ukuran file bukti tindakan (maksimal 5 MB)
+    // [MODIFIKASI] Validasi batasan ukuran file bukti tindakan (maksimal 2 MB)
     if (buktiTindakanBytes.value != null &&
         buktiTindakanBytes.value!.lengthInBytes > ImageUploadField.maxFileSizeBytes) {
       return 'Ukuran file bukti tindakan (${buktiFileSize(buktiTindakanBytes.value)}) melebihi batas maksimal ${ImageUploadField.maxFileSizeText}. Silakan sesuaikan ukuran file Anda.';
     }
 
-    // Jika ada bukti foto tindak lanjut, unggah ke backend
+    // Jika ada bukti foto tindak lanjut, unggah ke backend dengan evidence_type = TINDAKAN
     if (buktiTindakanBytes.value != null &&
         buktiTindakanBytes.value!.isNotEmpty) {
       try {
         final dio = await ApiService.getClient();
         final formData = FormData.fromMap({
           'id_laporan': reportId,
+          'evidence_type': 'TINDAKAN',
           'file': MultipartFile.fromBytes(
             buktiTindakanBytes.value!,
             filename: buktiTindakanName.value.isNotEmpty
@@ -652,8 +665,12 @@ class TindakanController extends GetxController {
           ),
         });
         await dio.post('/evidence', data: formData);
+      } on DioException catch (e) {
+        return e.response?.data?['message']?.toString() ??
+            'Gagal mengunggah bukti tindak lanjut.';
       } catch (e) {
         debugPrint('Gagal unggah bukti tindakan: $e');
+        return 'Gagal mengunggah bukti tindak lanjut: $e';
       }
     }
 
