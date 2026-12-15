@@ -705,7 +705,7 @@ class _TindakanContent extends GetView<TindakanController> {
             const SizedBox(height: 12),
             // [MODIFIKASI] Bagian Keterangan dipisah per user agar kolaborasi antar PIC tidak saling menimpa
             const Text(
-              'Keterangan per Penindak',
+              'Keterangan',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
@@ -713,10 +713,10 @@ class _TindakanContent extends GetView<TindakanController> {
               ),
             ),
             const SizedBox(height: 2),
-            const Text(
-              'Setiap PIC memiliki catatan keterangan masing-masing sehingga tidak saling menimpa.',
-              style: TextStyle(fontSize: 11, color: AppColors.textWeak),
-            ),
+            // const Text(
+            //   'Setiap PIC memiliki catatan keterangan masing-masing sehingga tidak saling menimpa.',
+            //   style: TextStyle(fontSize: 11, color: AppColors.textWeak),
+            // ),
             const SizedBox(height: 8),
             Obx(() {
               final myNik = controller.activeNik.value.trim().toLowerCase();
@@ -848,23 +848,45 @@ class _TindakanContent extends GetView<TindakanController> {
               );
             }),
             const SizedBox(height: 14),
-            // [MODIFIKASI] Tampilkan bukti tindakan terdahulu & bukti revisi baru saat status dikembalikan
+            // [MODIFIKASI] Tampilkan daftar bukti tindak lanjut tersimpan di atas uploader (terbaru paling atas)
             Obx(() {
               final allFiles = controller.buktiTindakanList;
+              if (allFiles.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
               final retCount = controller.returnCount.value;
               final previousFiles =
                   allFiles.where((f) => f['is_previous'] == true).toList();
               final currentFiles =
                   allFiles.where((f) => f['is_previous'] != true).toList();
 
-              if (retCount == 0 && allFiles.length <= 1) {
-                return const SizedBox.shrink();
-              }
-
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (previousFiles.isNotEmpty) ...[
+                  if (retCount > 0 && currentFiles.isNotEmpty) ...[
+                    const Text(
+                      'Bukti Tindak Lanjut Revisi Tersimpan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textStrong,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...currentFiles.map(
+                      (f) => _buildSavedEvidenceCard(
+                        f,
+                        badgeLabel: _revisionBadgeText(
+                          f['revision_round'],
+                          isPrev: false,
+                        ),
+                        badgeColor: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (retCount > 0 && previousFiles.isNotEmpty) ...[
                     const Text(
                       'Bukti Tindak Lanjut Sebelumnya (Dipertahankan)',
                       style: TextStyle(
@@ -886,28 +908,20 @@ class _TindakanContent extends GetView<TindakanController> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if ((retCount > 0 && currentFiles.isNotEmpty) ||
-                      (retCount == 0 && allFiles.length > 1)) ...[
-                    Text(
-                      retCount > 0
-                          ? 'Bukti Tindak Lanjut Revisi Tersimpan'
-                          : 'Daftar Bukti Tindak Lanjut Tersimpan',
-                      style: const TextStyle(
+                  if (retCount == 0) ...[
+                    const Text(
+                      'Daftar Bukti Tindak Lanjut Tersimpan',
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textStrong,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    ...(retCount > 0 ? currentFiles : allFiles).map(
+                    ...allFiles.map(
                       (f) => _buildSavedEvidenceCard(
                         f,
-                        badgeLabel: retCount > 0
-                            ? _revisionBadgeText(
-                                f['revision_round'],
-                                isPrev: false,
-                              )
-                            : 'Tersimpan',
+                        badgeLabel: 'Tersimpan',
                         badgeColor: AppColors.primary,
                       ),
                     ),
@@ -920,26 +934,27 @@ class _TindakanContent extends GetView<TindakanController> {
               ignoring: isLocked,
               child: Opacity(
                 opacity: isLocked ? 0.6 : 1,
-                // [MODIFIKASI] Bungkus dengan Obx agar pratinjau bukti tindak lanjut reaktif terhadap URL backend dan file yang diunggah
-                child: Obx(
-                  () => ImageUploadField(
+                // [MODIFIKASI] Field upload default kosong; hanya tampilkan pratinjau jika ada file baru yang belum tersimpan
+                child: Obx(() {
+                  final hasLocalDraft =
+                      controller.buktiTindakanBytes.value != null;
+                  return ImageUploadField(
                     label: controller.returnCount.value > 0
-                        ? 'Upload bukti tindak lanjut revisi (Baru / Tambahan)'
+                        ? 'Upload bukti tindak lanjut revisi (Wajib)'
                         : 'Upload bukti tindak lanjut (Wajib)',
-                    fileName: controller.buktiTindakanName.value,
+                    fileName: hasLocalDraft
+                        ? controller.buktiTindakanName.value
+                        : '',
                     bytes: controller.buktiTindakanBytes.value,
-                    imageUrl: controller.buktiTindakanUrl.value.isNotEmpty
-                        ? controller.buktiTindakanUrl.value
-                        : null,
+                    imageUrl: null,
                     onChanged: (name, bytes) {
-                      controller.buktiTindakanName.value = name;
+                      controller.buktiTindakanName.value =
+                          bytes != null ? name : '';
                       controller.buktiTindakanBytes.value = bytes;
-                      if (bytes != null) {
-                        controller.buktiTindakanUrl.value = '';
-                      }
+                      controller.buktiTindakanUrl.value = '';
                     },
-                  ),
-                ),
+                  );
+                }),
               ),
             ),
             const SizedBox(height: 16),

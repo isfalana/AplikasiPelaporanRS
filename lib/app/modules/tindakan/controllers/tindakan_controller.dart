@@ -432,13 +432,39 @@ class TindakanController extends GetxController {
     }
 
     final filesRaw = report['bukti_tindakan_list'];
-    if (filesRaw is List) {
-      buktiTindakanList.assignAll(
-        filesRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
-      );
-    } else {
-      buktiTindakanList.clear();
+    final files = (filesRaw is List)
+        ? filesRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+
+    final fallbackUrl = report['bukti_tindakan_url']?.toString().trim() ?? '';
+    if (files.isEmpty && fallbackUrl.isNotEmpty) {
+      final rawName = report['bukti_tindakan']?.toString().trim() ?? '';
+      files.add({
+        'id_evidence': report['id_evidence_tindakan']?.toString() ?? '',
+        'original_name': (rawName.isNotEmpty && rawName != '-')
+            ? rawName
+            : 'bukti_tindakan',
+        'url': fallbackUrl,
+        'uploaded_by_name': '',
+        'created_at': report['updated_at']?.toString() ?? '',
+        'revision_round': 0,
+        'is_previous': false,
+      });
     }
+
+    // [MODIFIKASI] Urutkan bukti tindak lanjut terbaru di posisi paling atas
+    final indexedFiles = files.reversed.toList().asMap().entries.toList();
+    indexedFiles.sort((a, b) {
+      final aDt = DateTime.tryParse(a.value['created_at']?.toString() ?? '');
+      final bDt = DateTime.tryParse(b.value['created_at']?.toString() ?? '');
+      if (aDt != null && bDt != null && !aDt.isAtSameMomentAs(bDt)) {
+        return bDt.compareTo(aDt);
+      }
+      if (bDt != null && aDt == null) return 1;
+      if (aDt != null && bDt == null) return -1;
+      return a.key.compareTo(b.key);
+    });
+    buktiTindakanList.assignAll(indexedFiles.map((e) => e.value).toList());
 
     returnCount.value = int.tryParse((report['return_count'] ?? 0).toString()) ?? 0;
   }
@@ -450,16 +476,10 @@ class TindakanController extends GetxController {
     _isNoteDirty = false;
     _syncCollectionsFromReport(report, updateNoteField: true);
 
-    // [MODIFIKASI] Jika laporan dikembalikan/direvisi, biarkan uploader siap menambah file revisi tanpa menghapus file lama
-    if (returnCount.value > 0) {
-      buktiTindakanName.value = '';
-      buktiTindakanBytes.value = null;
-      buktiTindakanUrl.value = '';
-    } else {
-      buktiTindakanName.value = report['bukti_tindakan']?.toString() ?? '';
-      buktiTindakanBytes.value = null;
-      buktiTindakanUrl.value = report['bukti_tindakan_url']?.toString() ?? '';
-    }
+    // [MODIFIKASI] Field upload foto tindak lanjut selalu default kosong; file tersimpan ditampilkan di daftar teratas
+    buktiTindakanName.value = '';
+    buktiTindakanBytes.value = null;
+    buktiTindakanUrl.value = '';
 
     // [MODIFIKASI] Hanya petakan evidence bertipe LAPORAN untuk bukti laporan pelapor
     if ((report['bukti_url'] == null || report['bukti_url'].toString().isEmpty) && report['evidence'] is List) {
@@ -560,10 +580,10 @@ class TindakanController extends GetxController {
       selectedReport.value = copied;
       selectedStatus.value = _normalizeStatus(copied['status']?.toString());
       _syncCollectionsFromReport(copied, updateNoteField: !_isNoteDirty);
-      // [MODIFIKASI] Perbarui URL bukti tindak lanjut setelah data laporan di-refresh
-      if (returnCount.value == 0 && buktiTindakanBytes.value == null) {
-        buktiTindakanUrl.value = copied['bukti_tindakan_url']?.toString() ?? '';
-        buktiTindakanName.value = copied['bukti_tindakan']?.toString() ?? '';
+      // [MODIFIKASI] Biarkan field upload tetap kosong kecuali ada file lokal baru yang belum disimpan
+      if (buktiTindakanBytes.value == null) {
+        buktiTindakanUrl.value = '';
+        buktiTindakanName.value = '';
       }
     }
   }
@@ -771,16 +791,25 @@ class TindakanController extends GetxController {
     final reportId = report['id_laporan']?.toString();
     if (reportId == null) return 'ID laporan tidak valid.';
 
-    // [MODIFIKASI] Validasi bukti foto tindak lanjut wajib diisi sebelum menyimpan (Revisi 5 & mendukung riwayat file revisi)
-    final hasBuktiTindakan = (buktiTindakanBytes.value != null &&
-            buktiTindakanBytes.value!.isNotEmpty) ||
-        buktiTindakanUrl.value.trim().isNotEmpty ||
-        buktiTindakanList.isNotEmpty ||
-        (report['bukti_tindakan'] != null &&
-            report['bukti_tindakan'].toString().trim().isNotEmpty &&
-            report['bukti_tindakan'] != '-');
-    if (!hasBuktiTindakan) {
-      return 'Bukti dokumen/foto tindak lanjut wajib diunggah sebelum menyimpan.';
+    // [MODIFIKASI] Validasi bukti foto tindak lanjut wajib diisi sebelum menyimpan (termasuk bukti baru saat revisi)
+    final hasNewDraft = buktiTindakanBytes.value != null &&
+        buktiTindakanBytes.value!.isNotEmpty;
+    if (returnCount.value > 0) {
+      final hasCurrentRevisionFile =
+          buktiTindakanList.any((f) => f['is_previous'] != true);
+      if (!hasNewDraft && !hasCurrentRevisionFile) {
+        return 'Bukti dokumen/foto tindak lanjut revisi wajib diunggah sebelum menyimpan.';
+      }
+    } else {
+      final hasBuktiTindakan = hasNewDraft ||
+          buktiTindakanUrl.value.trim().isNotEmpty ||
+          buktiTindakanList.isNotEmpty ||
+          (report['bukti_tindakan'] != null &&
+              report['bukti_tindakan'].toString().trim().isNotEmpty &&
+              report['bukti_tindakan'] != '-');
+      if (!hasBuktiTindakan) {
+        return 'Bukti dokumen/foto tindak lanjut wajib diunggah sebelum menyimpan.';
+      }
     }
 
     // [MODIFIKASI] Validasi batasan ukuran file bukti tindakan (maksimal 2 MB)
@@ -827,11 +856,10 @@ class TindakanController extends GetxController {
     );
 
     _isNoteDirty = false;
+    // [MODIFIKASI] Kosongkan kembali field upload setelah tersimpan agar tidak menduplikasi file di daftar tersimpan
     buktiTindakanBytes.value = null;
-    if (returnCount.value > 0) {
-      buktiTindakanName.value = '';
-      buktiTindakanUrl.value = '';
-    }
+    buktiTindakanName.value = '';
+    buktiTindakanUrl.value = '';
 
     await Future.wait([
       fetchTindakanFromBackend(reportId, silent: true),
