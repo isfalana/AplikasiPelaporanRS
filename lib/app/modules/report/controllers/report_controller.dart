@@ -20,6 +20,7 @@ class ReportController extends GetxController {
     dateRange.value = null;
     selectedType.value = 'Semua';
     selectedStatus.value = 'Semua';
+    selectedTimeliness.value = 'Semua';
     selectedUnit.value = 'Semua';
     searchQuery.value = '';
     laporanController.fetchLaporanData();
@@ -28,6 +29,8 @@ class ReportController extends GetxController {
   final dateRange = Rxn<DateTimeRange>();
   final selectedType = 'Semua'.obs;
   final selectedStatus = 'Semua'.obs;
+  // [MODIFIKASI] Filter ketepatan waktu pada halaman Report
+  final selectedTimeliness = 'Semua'.obs;
   final selectedUnit = 'Semua'.obs;
   final searchQuery = ''.obs;
 
@@ -35,6 +38,7 @@ class ReportController extends GetxController {
       dateRange.value != null ||
       selectedType.value != 'Semua' ||
       selectedStatus.value != 'Semua' ||
+      selectedTimeliness.value != 'Semua' ||
       selectedUnit.value != 'Semua' ||
       searchQuery.value.trim().isNotEmpty;
 
@@ -68,6 +72,14 @@ class ReportController extends GetxController {
       final statusMatches =
           selectedStatus.value == 'Semua' ||
           status(report) == selectedStatus.value;
+      // [MODIFIKASI] Filter ketepatan waktu tindak lanjut awal
+      final timelinessLabel = ketepatanWaktu(report);
+      final timelinessMatches = switch (selectedTimeliness.value) {
+        'Tepat Waktu' => timelinessLabel == 'Tepat Waktu',
+        'Terlambat' => timelinessLabel == 'Terlambat',
+        'Belum Dinilai' => timelinessLabel == '-',
+        _ => true,
+      };
       // [MODIFIKASI] Pencocokan filter unit berdasarkan nama unit dan ID unit
       final unitMatches =
           selectedUnit.value == 'Semua' ||
@@ -103,6 +115,7 @@ class ReportController extends GetxController {
 
       return inRange &&
           statusMatches &&
+          timelinessMatches &&
           unitMatches &&
           typeMatches &&
           matchesKeyword;
@@ -161,6 +174,7 @@ class ReportController extends GetxController {
     dateRange.value = null;
     selectedType.value = 'Semua';
     selectedStatus.value = 'Semua';
+    selectedTimeliness.value = 'Semua';
     selectedUnit.value = 'Semua';
     searchQuery.value = '';
   }

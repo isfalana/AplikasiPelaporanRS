@@ -152,6 +152,7 @@ class _ReportContentState extends State<_ReportContent> {
             pw.Text(
               'Rekapitulasi ${controller.selectedType.value.toLowerCase()} • '
               '${_periodLabel()} • ${controller.selectedStatus.value} • '
+              'Ketepatan Waktu: ${controller.selectedTimeliness.value} • '
               '${controller.selectedUnit.value}',
             ),
             pw.SizedBox(height: 14),
@@ -326,7 +327,8 @@ class _ReportContentState extends State<_ReportContent> {
         2,
         'Periode: ${_periodLabel()}    •    Jenis: '
         '${controller.selectedType.value}    •    Status: '
-        '${controller.selectedStatus.value}    •    Unit: '
+        '${controller.selectedStatus.value}    •    Ketepatan Waktu: '
+        '${controller.selectedTimeliness.value}    •    Unit: '
         '${controller.selectedUnit.value}',
         CellStyle(
           fontSize: 9,
@@ -621,6 +623,19 @@ class _ReportContentState extends State<_ReportContent> {
           ),
         ),
       ),
+      // [MODIFIKASI] Filter ketepatan waktu pada halaman Report
+      _filterField(
+        'Ketepatan waktu',
+        Obx(
+          () => _dropdown(
+            controller.selectedTimeliness.value,
+            const ['Semua', 'Tepat Waktu', 'Terlambat', 'Belum Dinilai'],
+            (value) {
+              if (value != null) controller.selectedTimeliness.value = value;
+            },
+          ),
+        ),
+      ),
       _filterField(
         'Unit',
         Obx(
@@ -673,7 +688,7 @@ class _ReportContentState extends State<_ReportContent> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Persempit data berdasarkan periode, jenis, status, dan unit.',
+                        'Persempit data berdasarkan periode, jenis, status, ketepatan waktu, dan unit.',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textWeak,
@@ -711,9 +726,11 @@ class _ReportContentState extends State<_ReportContent> {
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 860
-                        ? 4
-                        : constraints.maxWidth >= 520
+                    final columns = constraints.maxWidth >= 1020
+                        ? 5
+                        : constraints.maxWidth >= 680
+                        ? 3
+                        : constraints.maxWidth >= 480
                         ? 2
                         : 1;
                     const gap = 14.0;

@@ -1670,6 +1670,16 @@ class _LaporanContentState extends State<_LaporanContent> {
                       final isDone = action['selesai'] == true ||
                           action['is_completed'] == true ||
                           (detailId != null && (actionProgress[detailId] ?? false));
+                      final creatorNik =
+                          action['created_by']?.toString().trim() ?? '';
+                      var creatorName =
+                          action['created_by_name']?.toString().trim() ?? '';
+                      if (creatorName.isEmpty && creatorNik.isNotEmpty) {
+                        creatorName = controller.userName(creatorNik);
+                      }
+                      final isTemplate =
+                          action['sumber']?.toString().toUpperCase() ==
+                              'TEMPLATE';
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
@@ -1686,12 +1696,58 @@ class _LaporanContentState extends State<_LaporanContent> {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Text(
-                                action['deskripsi_tindakan']?.toString() ?? '-',
-                                style: const TextStyle(
-                                  color: AppColors.textStrong,
-                                  fontSize: 13,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    action['deskripsi_tindakan']?.toString() ??
+                                        '-',
+                                    style: const TextStyle(
+                                      color: AppColors.textStrong,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  // [MODIFIKASI] Tampilkan pembuat tindakan dan asal template pada detail laporan
+                                  if (creatorName.isNotEmpty || isTemplate) ...[
+                                    const SizedBox(height: 3),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        if (creatorName.isNotEmpty)
+                                          Text(
+                                            'Oleh: $creatorName',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: AppColors.textWeak,
+                                            ),
+                                          ),
+                                        if (isTemplate)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFEDE9FE),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: const Text(
+                                              'Template',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF6D28D9),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -1711,28 +1767,214 @@ class _LaporanContentState extends State<_LaporanContent> {
                     }).toList(),
                   ),
                 const SizedBox(height: 12),
-                _detailField(
-                  'Keterangan tindak lanjut',
-                  report['keterangan_tindakan']?.toString() ?? '-',
+                // [MODIFIKASI] Tampilkan keterangan tindak lanjut terpisah per user
+                Builder(
+                  builder: (context) {
+                    final notesList = (report['keterangan_pics'] is List)
+                        ? (report['keterangan_pics'] as List)
+                            .whereType<Map>()
+                            .where(
+                              (n) => (n['keterangan']?.toString().trim() ?? '')
+                                  .isNotEmpty,
+                            )
+                            .toList()
+                        : <Map>[];
+                    if (notesList.isEmpty) {
+                      return _detailField(
+                        'Keterangan tindak lanjut',
+                        report['keterangan_tindakan']?.toString() ?? '-',
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Keterangan tindak lanjut',
+                          style: TextStyle(
+                            color: AppColors.textWeak,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ...notesList.map((n) {
+                          final author =
+                              n['nama_user']?.toString().trim() ?? '-';
+                          final unit = n['nama_unit']?.toString().trim() ?? '';
+                          final label =
+                              unit.isNotEmpty ? '$author · $unit' : author;
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.divider),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textStrong,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  n['keterangan']?.toString() ?? '-',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textStrong,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
-                _detailField(
-                  'Bukti tindak lanjut',
-                  report['bukti_tindakan']?.toString() ?? '-',
+                // [MODIFIKASI] Tampilkan seluruh riwayat bukti tindak lanjut (file lama + file revisi baru)
+                Builder(
+                  builder: (context) {
+                    final actionFiles = (report['bukti_tindakan_list'] is List)
+                        ? (report['bukti_tindakan_list'] as List)
+                            .whereType<Map>()
+                            .toList()
+                        : <Map>[];
+
+                    if (actionFiles.isEmpty) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _detailField(
+                            'Bukti tindak lanjut',
+                            report['bukti_tindakan']?.toString() ?? '-',
+                          ),
+                          if ((report['bukti_tindakan'] != null &&
+                                  report['bukti_tindakan']
+                                      .toString()
+                                      .trim()
+                                      .isNotEmpty &&
+                                  report['bukti_tindakan'] != '-') ||
+                              report['bukti_tindakan_bytes'] != null ||
+                              (report['bukti_tindakan_url'] != null &&
+                                  report['bukti_tindakan_url']
+                                      .toString()
+                                      .trim()
+                                      .isNotEmpty)) ...[
+                            const SizedBox(height: 8),
+                            BuktiPreviewTile(
+                              fileName:
+                                  report['bukti_tindakan']?.toString() ?? '',
+                              bytes: report['bukti_tindakan_bytes'] is Uint8List
+                                  ? report['bukti_tindakan_bytes'] as Uint8List
+                                  : null,
+                              imageUrl:
+                                  report['bukti_tindakan_url']?.toString(),
+                              idEvidence:
+                                  report['id_evidence_tindakan']?.toString(),
+                              idLaporan: report['id_laporan']?.toString(),
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Bukti tindak lanjut',
+                          style: TextStyle(
+                            color: AppColors.textWeak,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ...actionFiles.map((f) {
+                          final round = int.tryParse(
+                                (f['revision_round'] ?? 0).toString(),
+                              ) ??
+                              0;
+                          final isPrev = f['is_previous'] == true;
+                          final roundLabel = round <= 0
+                              ? 'Pengajuan Awal'
+                              : (isPrev
+                                  ? 'Revisi #$round'
+                                  : 'Revisi #$round (Baru)');
+                          final uploader =
+                              f['uploaded_by_name']?.toString().trim() ?? '';
+                          final badgeColor =
+                              isPrev ? AppColors.textWeak : AppColors.primary;
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.divider),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: badgeColor.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        roundLabel,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: badgeColor,
+                                        ),
+                                      ),
+                                    ),
+                                    if (uploader.isNotEmpty)
+                                      Text(
+                                        'Oleh $uploader',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textWeak,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                BuktiPreviewTile(
+                                  fileName:
+                                      f['original_name']?.toString() ?? '',
+                                  imageUrl: f['url']?.toString(),
+                                  idEvidence: f['id_evidence']?.toString(),
+                                  idLaporan: report['id_laporan']?.toString(),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    );
+                  },
                 ),
-                // [MODIFIKASI] Tampilkan pratinjau bukti tindak lanjut (mendukung bytes lokal atau URL storage backend)
-                if ((report['bukti_tindakan'] != null && report['bukti_tindakan'].toString().trim().isNotEmpty && report['bukti_tindakan'] != '-') ||
-                    report['bukti_tindakan_bytes'] != null ||
-                    (report['bukti_tindakan_url'] != null && report['bukti_tindakan_url'].toString().trim().isNotEmpty)) ...[
-                  const SizedBox(height: 8),
-                  BuktiPreviewTile(
-                    fileName: report['bukti_tindakan']?.toString() ?? '',
-                    bytes: report['bukti_tindakan_bytes'] is Uint8List ? report['bukti_tindakan_bytes'] as Uint8List : null,
-                    imageUrl: report['bukti_tindakan_url']?.toString(),
-                    idEvidence: report['id_evidence_tindakan']?.toString(),
-                    idLaporan: report['id_laporan']?.toString(),
-                  ),
-                ],
                 _validationSection(report),
               ],
             ),
