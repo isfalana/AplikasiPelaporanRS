@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -39,6 +40,17 @@ class TindakanController extends GetxController {
   // [MODIFIKASI] Observable URL bukti tindak lanjut dari backend agar dapat ditampilkan di preview foto
   final buktiTindakanUrl = ''.obs;
 
+  // [MODIFIKASI] State kolaboratif per-user: keterangan terpisah, daftar bukti lama & revisi, dan sinkronisasi live
+  final isAddingAction = false.obs;
+  final isSavingNote = false.obs;
+  final isSyncing = false.obs;
+  final keteranganList = <Map<String, dynamic>>[].obs;
+  final buktiTindakanList = <Map<String, dynamic>>[].obs;
+  final returnCount = 0.obs;
+
+  bool _isNoteDirty = false;
+  Timer? _liveSyncTimer;
+
   final listFilters = <String>{}.obs;
 
   int _detailCounter = 0;
@@ -63,6 +75,25 @@ class TindakanController extends GetxController {
     super.onInit();
     _loadActiveUser();
     fetchTemplates();
+    _startLiveSync();
+  }
+
+  void markNoteDirty() {
+    _isNoteDirty = true;
+  }
+
+  void _startLiveSync() {
+    _liveSyncTimer?.cancel();
+    _liveSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      final reportId = selectedReport.value?['id_laporan']?.toString();
+      if (reportId == null || activeNik.value.trim().isEmpty || isSyncing.value) {
+        return;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      final jwt = prefs.getString('jwt_token');
+      if (jwt == null || jwt.isEmpty) return;
+      await refreshCurrentReport(silent: true);
+    });
   }
 
   /// [MODIFIKASI] Reset tampilan ke kondisi awal (tanpa filter, form bersih, dan laporan default terpilih)
@@ -375,15 +406,80 @@ class TindakanController extends GetxController {
         .toSet();
   }
 
+  void _syncCollectionsFromReport(
+    Map<String, dynamic> report, {
+    required bool updateNoteField,
+  }) {
+    final notesRaw = report['keterangan_pics'];
+    if (notesRaw is List) {
+      keteranganList.assignAll(
+        notesRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+      );
+    } else {
+      keteranganList.clear();
+    }
+
+    if (updateNoteField) {
+      final myNik = activeNik.value.trim().toLowerCase();
+      if (report.containsKey('keterangan_pics')) {
+        final mine = keteranganList.firstWhereOrNull(
+          (n) => (n['id_nik']?.toString().trim().toLowerCase() ?? '') == myNik,
+        );
+        noteController.text = mine?['keterangan']?.toString() ?? '';
+      } else {
+        noteController.text = report['keterangan_tindakan']?.toString() ?? '';
+      }
+    }
+
+    final filesRaw = report['bukti_tindakan_list'];
+    final files = (filesRaw is List)
+        ? filesRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+
+    final fallbackUrl = report['bukti_tindakan_url']?.toString().trim() ?? '';
+    if (files.isEmpty && fallbackUrl.isNotEmpty) {
+      final rawName = report['bukti_tindakan']?.toString().trim() ?? '';
+      files.add({
+        'id_evidence': report['id_evidence_tindakan']?.toString() ?? '',
+        'original_name': (rawName.isNotEmpty && rawName != '-')
+            ? rawName
+            : 'bukti_tindakan',
+        'url': fallbackUrl,
+        'uploaded_by_name': '',
+        'created_at': report['updated_at']?.toString() ?? '',
+        'revision_round': 0,
+        'is_previous': false,
+      });
+    }
+
+    // [MODIFIKASI] Urutkan bukti tindak lanjut terbaru di posisi paling atas
+    final indexedFiles = files.reversed.toList().asMap().entries.toList();
+    indexedFiles.sort((a, b) {
+      final aDt = DateTime.tryParse(a.value['created_at']?.toString() ?? '');
+      final bDt = DateTime.tryParse(b.value['created_at']?.toString() ?? '');
+      if (aDt != null && bDt != null && !aDt.isAtSameMomentAs(bDt)) {
+        return bDt.compareTo(aDt);
+      }
+      if (bDt != null && aDt == null) return 1;
+      if (aDt != null && bDt == null) return -1;
+      return a.key.compareTo(b.key);
+    });
+    buktiTindakanList.assignAll(indexedFiles.map((e) => e.value).toList());
+
+    returnCount.value = int.tryParse((report['return_count'] ?? 0).toString()) ?? 0;
+  }
+
   void selectReport(Map<String, dynamic> report) {
     selectedReport.value = report;
     actionInputController.clear();
     selectedStatus.value = _normalizeStatus(report['status']?.toString());
-    // [MODIFIKASI] Tampilkan keterangan tindak lanjut dan bukti tindak lanjut yang tersimpan
-    noteController.text = report['keterangan_tindakan']?.toString() ?? '';
-    buktiTindakanName.value = report['bukti_tindakan']?.toString() ?? '';
+    _isNoteDirty = false;
+    _syncCollectionsFromReport(report, updateNoteField: true);
+
+    // [MODIFIKASI] Field upload foto tindak lanjut selalu default kosong; file tersimpan ditampilkan di daftar teratas
+    buktiTindakanName.value = '';
     buktiTindakanBytes.value = null;
-    buktiTindakanUrl.value = report['bukti_tindakan_url']?.toString() ?? '';
+    buktiTindakanUrl.value = '';
 
     // [MODIFIKASI] Hanya petakan evidence bertipe LAPORAN untuk bukti laporan pelapor
     if ((report['bukti_url'] == null || report['bukti_url'].toString().isEmpty) && report['evidence'] is List) {
@@ -417,8 +513,11 @@ class TindakanController extends GetxController {
     }
   }
 
-  Future<void> fetchTindakanFromBackend(String idLaporan) async {
-    isLoadingActions.value = true;
+  Future<void> fetchTindakanFromBackend(
+    String idLaporan, {
+    bool silent = false,
+  }) async {
+    if (!silent) isLoadingActions.value = true;
     try {
       final dio = await ApiService.getClient();
       final response = await dio.get('/tindakan/laporan/$idLaporan');
@@ -432,6 +531,17 @@ class TindakanController extends GetxController {
             m['deskripsi_tindakan'] =
                 m['nama_tindakan'] ?? m['deskripsi_tindakan'] ?? '';
             m['selesai'] = m['is_completed'] == true;
+            // [MODIFIKASI] Sertakan nama pembuat item tindakan/template
+            final creatorNik = m['created_by']?.toString().trim() ?? '';
+            var creatorName = (m['creator'] is Map
+                    ? m['creator']['nama_karyawan']?.toString().trim()
+                    : null) ??
+                m['created_by_name']?.toString().trim() ??
+                '';
+            if (creatorName.isEmpty && creatorNik.isNotEmpty) {
+              creatorName = laporanController.userName(creatorNik);
+            }
+            m['created_by_name'] = creatorName;
             return m;
           }).toList();
           actionItems.assignAll(items);
@@ -440,7 +550,22 @@ class TindakanController extends GetxController {
     } catch (e) {
       debugPrint('Error fetchTindakan: $e');
     } finally {
-      isLoadingActions.value = false;
+      if (!silent) isLoadingActions.value = false;
+    }
+  }
+
+  Future<void> refreshCurrentReport({bool silent = false}) async {
+    final reportId = selectedReport.value?['id_laporan']?.toString();
+    if (reportId == null || isSyncing.value) return;
+    isSyncing.value = true;
+    try {
+      await Future.wait([
+        fetchTindakanFromBackend(reportId, silent: silent),
+        laporanController.fetchLaporanData(),
+      ]);
+      _refreshSelectedReport();
+    } finally {
+      isSyncing.value = false;
     }
   }
 
@@ -451,10 +576,15 @@ class TindakanController extends GetxController {
       (r) => r['id_laporan']?.toString() == currentId,
     );
     if (match != null) {
-      selectedReport.value = Map<String, dynamic>.from(match);
-      selectedStatus.value = _normalizeStatus(match['status']?.toString());
-      // [MODIFIKASI] Perbarui URL bukti tindak lanjut setelah data laporan di-refresh
-      buktiTindakanUrl.value = match['bukti_tindakan_url']?.toString() ?? '';
+      final copied = Map<String, dynamic>.from(match);
+      selectedReport.value = copied;
+      selectedStatus.value = _normalizeStatus(copied['status']?.toString());
+      _syncCollectionsFromReport(copied, updateNoteField: !_isNoteDirty);
+      // [MODIFIKASI] Biarkan field upload tetap kosong kecuali ada file lokal baru yang belum disimpan
+      if (buktiTindakanBytes.value == null) {
+        buktiTindakanUrl.value = '';
+        buktiTindakanName.value = '';
+      }
     }
   }
 
@@ -485,10 +615,11 @@ class TindakanController extends GetxController {
     final report = selectedReport.value;
     if (report != null && isReportDone(report)) return false;
     final text = description.trim();
-    if (text.isEmpty) return false;
+    if (text.isEmpty || isAddingAction.value) return false;
     final reportId = report?['id_laporan']?.toString();
     if (reportId == null) return false;
 
+    isAddingAction.value = true;
     try {
       final dio = await ApiService.getClient();
       final response = await dio.post('/tindakan', data: {
@@ -498,8 +629,10 @@ class TindakanController extends GetxController {
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         actionInputController.clear();
-        await fetchTindakanFromBackend(reportId);
-        await laporanController.fetchLaporanData();
+        await Future.wait([
+          fetchTindakanFromBackend(reportId, silent: true),
+          laporanController.fetchLaporanData(),
+        ]);
         _refreshSelectedReport();
         return true;
       }
@@ -512,6 +645,32 @@ class TindakanController extends GetxController {
         colorText: Colors.white,
       );
       return false;
+    } finally {
+      isAddingAction.value = false;
+    }
+  }
+
+  Future<String?> saveUserNote() async {
+    final report = selectedReport.value;
+    if (report == null) return 'Pilih laporan terlebih dahulu.';
+    if (isReportDone(report)) return 'Laporan yang sudah Done tidak dapat diubah.';
+    final reportId = report['id_laporan']?.toString();
+    if (reportId == null) return 'ID laporan tidak valid.';
+    if (isSavingNote.value) return null;
+
+    isSavingNote.value = true;
+    try {
+      final err = await laporanController.saveKeteranganPerUser(
+        idLaporan: reportId,
+        keterangan: noteController.text.trim(),
+      );
+      if (err == null) {
+        _isNoteDirty = false;
+        _refreshSelectedReport();
+      }
+      return err;
+    } finally {
+      isSavingNote.value = false;
     }
   }
 
@@ -632,15 +791,25 @@ class TindakanController extends GetxController {
     final reportId = report['id_laporan']?.toString();
     if (reportId == null) return 'ID laporan tidak valid.';
 
-    // [MODIFIKASI] Validasi bukti foto tindak lanjut wajib diisi sebelum menyimpan (Revisi 5)
-    final hasBuktiTindakan = (buktiTindakanBytes.value != null &&
-            buktiTindakanBytes.value!.isNotEmpty) ||
-        buktiTindakanUrl.value.trim().isNotEmpty ||
-        (report['bukti_tindakan'] != null &&
-            report['bukti_tindakan'].toString().trim().isNotEmpty &&
-            report['bukti_tindakan'] != '-');
-    if (!hasBuktiTindakan) {
-      return 'Bukti dokumen/foto tindak lanjut wajib diunggah sebelum menyimpan.';
+    // [MODIFIKASI] Validasi bukti foto tindak lanjut wajib diisi sebelum menyimpan (termasuk bukti baru saat revisi)
+    final hasNewDraft = buktiTindakanBytes.value != null &&
+        buktiTindakanBytes.value!.isNotEmpty;
+    if (returnCount.value > 0) {
+      final hasCurrentRevisionFile =
+          buktiTindakanList.any((f) => f['is_previous'] != true);
+      if (!hasNewDraft && !hasCurrentRevisionFile) {
+        return 'Bukti dokumen/foto tindak lanjut revisi wajib diunggah sebelum menyimpan.';
+      }
+    } else {
+      final hasBuktiTindakan = hasNewDraft ||
+          buktiTindakanUrl.value.trim().isNotEmpty ||
+          buktiTindakanList.isNotEmpty ||
+          (report['bukti_tindakan'] != null &&
+              report['bukti_tindakan'].toString().trim().isNotEmpty &&
+              report['bukti_tindakan'] != '-');
+      if (!hasBuktiTindakan) {
+        return 'Bukti dokumen/foto tindak lanjut wajib diunggah sebelum menyimpan.';
+      }
     }
 
     // [MODIFIKASI] Validasi batasan ukuran file bukti tindakan (maksimal 2 MB)
@@ -649,7 +818,7 @@ class TindakanController extends GetxController {
       return 'Ukuran file bukti tindakan (${buktiFileSize(buktiTindakanBytes.value)}) melebihi batas maksimal ${ImageUploadField.maxFileSizeText}. Silakan sesuaikan ukuran file Anda.';
     }
 
-    // Jika ada bukti foto tindak lanjut, unggah ke backend dengan evidence_type = TINDAKAN
+    // Jika ada bukti foto tindak lanjut baru, unggah ke backend dengan evidence_type = TINDAKAN
     if (buktiTindakanBytes.value != null &&
         buktiTindakanBytes.value!.isNotEmpty) {
       try {
@@ -674,7 +843,7 @@ class TindakanController extends GetxController {
       }
     }
 
-    // [MODIFIKASI] Simpan keterangan tindak lanjut dan bukti tindak lanjut ke backend
+    // [MODIFIKASI] Simpan keterangan tindak lanjut per-user dan bukti tindak lanjut ke backend
     final note = noteController.text.trim();
     final filename = buktiTindakanName.value.trim().isNotEmpty
         ? buktiTindakanName.value.trim()
@@ -686,7 +855,16 @@ class TindakanController extends GetxController {
       buktiTindakan: filename,
     );
 
-    await laporanController.fetchLaporanData();
+    _isNoteDirty = false;
+    // [MODIFIKASI] Kosongkan kembali field upload setelah tersimpan agar tidak menduplikasi file di daftar tersimpan
+    buktiTindakanBytes.value = null;
+    buktiTindakanName.value = '';
+    buktiTindakanUrl.value = '';
+
+    await Future.wait([
+      fetchTindakanFromBackend(reportId, silent: true),
+      laporanController.fetchLaporanData(),
+    ]);
     _refreshSelectedReport();
     if (Get.isRegistered<NotificationService>()) {
       NotificationService.to.fetchNotifications(silent: true);
@@ -696,6 +874,7 @@ class TindakanController extends GetxController {
 
   @override
   void onClose() {
+    _liveSyncTimer?.cancel();
     actionInputController.dispose();
     noteController.dispose();
     super.onClose();

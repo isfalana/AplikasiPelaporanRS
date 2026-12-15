@@ -323,13 +323,42 @@ class _TindakanContent extends GetView<TindakanController> {
               ),
             ],
             const Divider(height: 28),
-            const Text(
-              'Tindak Lanjut',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textStrong,
-              ),
+            // [MODIFIKASI] Header Tindak Lanjut dilengkapi tombol segarkan agar data kolaborasi antar PIC selalu sinkron
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Tindak Lanjut',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textStrong,
+                    ),
+                  ),
+                ),
+                Obx(
+                  () => TextButton.icon(
+                    onPressed: controller.isSyncing.value
+                        ? null
+                        : () => controller.refreshCurrentReport(),
+                    icon: controller.isSyncing.value
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync_rounded, size: 16),
+                    label: Text(
+                      controller.isSyncing.value ? 'Menyegarkan...' : 'Segarkan',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             const Text(
@@ -505,11 +534,21 @@ class _TindakanContent extends GetView<TindakanController> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: isLocked ? null : _addActionItem,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Tambah'),
-                  style: AppButtons.outlined,
+                Obx(
+                  () => OutlinedButton.icon(
+                    onPressed: isLocked || controller.isAddingAction.value
+                        ? null
+                        : _addActionItem,
+                    icon: controller.isAddingAction.value
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add, size: 18),
+                    label: const Text('Tambah'),
+                    style: AppButtons.outlined,
+                  ),
                 ),
               ],
             ),
@@ -529,11 +568,22 @@ class _TindakanContent extends GetView<TindakanController> {
                   final index = entry.key;
                   final item = entry.value;
                   final isDone = item['selesai'] == true;
+                  final creatorNik =
+                      item['created_by']?.toString().trim() ?? '';
+                  var creatorName =
+                      item['created_by_name']?.toString().trim() ?? '';
+                  if (creatorName.isEmpty && creatorNik.isNotEmpty) {
+                    creatorName =
+                        controller.laporanController.userName(creatorNik);
+                  }
+                  final isTemplate =
+                      item['sumber']?.toString().toUpperCase() == 'TEMPLATE';
+
                   return Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 2,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
@@ -541,6 +591,7 @@ class _TindakanContent extends GetView<TindakanController> {
                       border: Border.all(color: AppColors.divider),
                     ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Checkbox(
                           value: isDone,
@@ -553,17 +604,85 @@ class _TindakanContent extends GetView<TindakanController> {
                                 ),
                         ),
                         Expanded(
-                          child: Text(
-                            item['deskripsi_tindakan']?.toString() ?? '-',
-                            style: TextStyle(
-                              fontSize: 13,
-                              decoration: isDone
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              color: isDone
-                                  ? AppColors.textWeak
-                                  : AppColors.textStrong,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['deskripsi_tindakan']?.toString() ?? '-',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  decoration: isDone
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: isDone
+                                      ? AppColors.textWeak
+                                      : AppColors.textStrong,
+                                ),
+                              ),
+                              // [MODIFIKASI] Tampilkan nama penginput dan sumber template pada setiap item tindakan
+                              if (creatorName.isNotEmpty || isTemplate) ...[
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (creatorName.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary
+                                              .withValues(alpha: 0.08),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.person_outline_rounded,
+                                              size: 11,
+                                              color: AppColors.primary,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              creatorName,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.primary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (isTemplate)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEDE9FE),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: const Text(
+                                          'Template',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF6D28D9),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         IconButton(
@@ -584,6 +703,7 @@ class _TindakanContent extends GetView<TindakanController> {
               );
             }),
             const SizedBox(height: 12),
+            // [MODIFIKASI] Bagian Keterangan dipisah per user agar kolaborasi antar PIC tidak saling menimpa
             const Text(
               'Keterangan',
               style: TextStyle(
@@ -592,38 +712,249 @@ class _TindakanContent extends GetView<TindakanController> {
                 color: AppColors.textStrong,
               ),
             ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: controller.noteController,
-              enabled: !isLocked,
-              maxLines: 3,
-              decoration: _inputDecoration(
-                hint: 'Tuliskan keterangan tindak lanjut...',
-              ),
-            ),
+            const SizedBox(height: 2),
+            // const Text(
+            //   'Setiap PIC memiliki catatan keterangan masing-masing sehingga tidak saling menimpa.',
+            //   style: TextStyle(fontSize: 11, color: AppColors.textWeak),
+            // ),
+            const SizedBox(height: 8),
+            Obx(() {
+              final myNik = controller.activeNik.value.trim().toLowerCase();
+              final otherNotes = controller.keteranganList
+                  .where(
+                    (n) =>
+                        (n['id_nik']?.toString().trim().toLowerCase() ?? '') !=
+                            myNik &&
+                        (n['keterangan']?.toString().trim().isNotEmpty ??
+                            false),
+                  )
+                  .toList();
+              final myName = controller.activeName.value.trim().isNotEmpty
+                  ? controller.activeName.value.trim()
+                  : 'Anda';
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (otherNotes.isNotEmpty) ...[
+                    ...otherNotes.map((noteItem) {
+                      final author =
+                          noteItem['nama_user']?.toString().trim() ?? '-';
+                      final unit =
+                          noteItem['nama_unit']?.toString().trim() ?? '';
+                      final headerLabel =
+                          unit.isNotEmpty ? '$author · $unit' : author;
+                      final timeText = _formatTimestamp(
+                        noteItem['updated_at'] ?? noteItem['created_at'],
+                      );
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppColors.divider),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.person_pin_outlined,
+                                  size: 14,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    headerLabel,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textStrong,
+                                    ),
+                                  ),
+                                ),
+                                if (timeText.isNotEmpty)
+                                  Text(
+                                    timeText,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: AppColors.textWeak,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              noteItem['keterangan']?.toString() ?? '-',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textStrong,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 4),
+                  ],
+                  Text(
+                    'Keterangan Anda ($myName)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textStrong,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: controller.noteController,
+                    enabled: !isLocked,
+                    maxLines: 3,
+                    onChanged: (_) => controller.markNoteDirty(),
+                    decoration: _inputDecoration(
+                      hint: 'Tuliskan keterangan tindak lanjut Anda...',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: isLocked ||
+                              !controller.canUpdate ||
+                              controller.isSavingNote.value
+                          ? null
+                          : _saveUserNote,
+                      icon: controller.isSavingNote.value
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined, size: 16),
+                      label: Text(
+                        controller.isSavingNote.value
+                            ? 'Menyimpan...'
+                            : 'Simpan Keterangan',
+                      ),
+                      style: AppButtons.outlined,
+                    ),
+                  ),
+                ],
+              );
+            }),
             const SizedBox(height: 14),
+            // [MODIFIKASI] Tampilkan daftar bukti tindak lanjut tersimpan di atas uploader (terbaru paling atas)
+            Obx(() {
+              final allFiles = controller.buktiTindakanList;
+              if (allFiles.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              final retCount = controller.returnCount.value;
+              final previousFiles =
+                  allFiles.where((f) => f['is_previous'] == true).toList();
+              final currentFiles =
+                  allFiles.where((f) => f['is_previous'] != true).toList();
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (retCount > 0 && currentFiles.isNotEmpty) ...[
+                    const Text(
+                      'Bukti Tindak Lanjut Revisi Tersimpan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textStrong,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...currentFiles.map(
+                      (f) => _buildSavedEvidenceCard(
+                        f,
+                        badgeLabel: _revisionBadgeText(
+                          f['revision_round'],
+                          isPrev: false,
+                        ),
+                        badgeColor: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (retCount > 0 && previousFiles.isNotEmpty) ...[
+                    const Text(
+                      'Bukti Tindak Lanjut Sebelumnya (Dipertahankan)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textStrong,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...previousFiles.map(
+                      (f) => _buildSavedEvidenceCard(
+                        f,
+                        badgeLabel: _revisionBadgeText(
+                          f['revision_round'],
+                          isPrev: true,
+                        ),
+                        badgeColor: AppColors.textWeak,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (retCount == 0) ...[
+                    const Text(
+                      'Daftar Bukti Tindak Lanjut Tersimpan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textStrong,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...allFiles.map(
+                      (f) => _buildSavedEvidenceCard(
+                        f,
+                        badgeLabel: 'Tersimpan',
+                        badgeColor: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              );
+            }),
             IgnorePointer(
               ignoring: isLocked,
               child: Opacity(
                 opacity: isLocked ? 0.6 : 1,
-                // [MODIFIKASI] Bungkus dengan Obx agar pratinjau bukti tindak lanjut reaktif terhadap URL backend dan file yang diunggah
-                child: Obx(
-                  () => ImageUploadField(
-                    label: 'Upload bukti tindak lanjut (Wajib)',
-                    fileName: controller.buktiTindakanName.value,
+                // [MODIFIKASI] Field upload default kosong; hanya tampilkan pratinjau jika ada file baru yang belum tersimpan
+                child: Obx(() {
+                  final hasLocalDraft =
+                      controller.buktiTindakanBytes.value != null;
+                  return ImageUploadField(
+                    label: controller.returnCount.value > 0
+                        ? 'Upload bukti tindak lanjut revisi (Wajib)'
+                        : 'Upload bukti tindak lanjut (Wajib)',
+                    fileName: hasLocalDraft
+                        ? controller.buktiTindakanName.value
+                        : '',
                     bytes: controller.buktiTindakanBytes.value,
-                    imageUrl: controller.buktiTindakanUrl.value.isNotEmpty
-                        ? controller.buktiTindakanUrl.value
-                        : null,
+                    imageUrl: null,
                     onChanged: (name, bytes) {
-                      controller.buktiTindakanName.value = name;
+                      controller.buktiTindakanName.value =
+                          bytes != null ? name : '';
                       controller.buktiTindakanBytes.value = bytes;
-                      if (bytes != null) {
-                        controller.buktiTindakanUrl.value = '';
-                      }
+                      controller.buktiTindakanUrl.value = '';
                     },
-                  ),
-                ),
+                  );
+                }),
               ),
             ),
             const SizedBox(height: 16),
@@ -785,6 +1116,107 @@ class _TindakanContent extends GetView<TindakanController> {
       backgroundColor: error == null ? AppColors.success : AppColors.warning,
       colorText: AppColors.white,
       margin: const EdgeInsets.all(16),
+    );
+  }
+
+  void _saveUserNote() async {
+    final error = await controller.saveUserNote();
+    Get.snackbar(
+      error == null ? 'Berhasil' : 'Perhatian',
+      error ?? 'Keterangan Anda berhasil disimpan.',
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: error == null ? AppColors.success : AppColors.warning,
+      colorText: AppColors.white,
+      margin: const EdgeInsets.all(16),
+    );
+  }
+
+  String _revisionBadgeText(dynamic roundVal, {required bool isPrev}) {
+    final round = int.tryParse((roundVal ?? 0).toString()) ?? 0;
+    if (round <= 0) return 'Pengajuan Awal';
+    return isPrev ? 'Revisi #$round' : 'Revisi #$round (Baru)';
+  }
+
+  String _formatTimestamp(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return '';
+    final dd = dt.day.toString().padLeft(2, '0');
+    final mm = dt.month.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '$dd-$mm-${dt.year} $hh:$min';
+  }
+
+  Widget _buildSavedEvidenceCard(
+    Map<String, dynamic> fileData, {
+    required String badgeLabel,
+    required Color badgeColor,
+  }) {
+    final fileName = fileData['original_name']?.toString() ?? 'bukti_tindakan';
+    final uploader = fileData['uploaded_by_name']?.toString().trim() ?? '';
+    final dateText = _formatTimestamp(fileData['created_at']);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  badgeLabel,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: badgeColor,
+                  ),
+                ),
+              ),
+              if (uploader.isNotEmpty)
+                Text(
+                  'Oleh $uploader',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textWeak,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              if (dateText.isNotEmpty)
+                Text(
+                  dateText,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.textWeak,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          BuktiPreviewTile(
+            fileName: fileName,
+            imageUrl: fileData['url']?.toString(),
+            idEvidence: fileData['id_evidence']?.toString(),
+            idLaporan: controller.selectedReport.value?['id_laporan']?.toString(),
+            thumbnailSize: 64,
+          ),
+        ],
+      ),
     );
   }
 

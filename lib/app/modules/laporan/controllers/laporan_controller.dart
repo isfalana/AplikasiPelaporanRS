@@ -200,7 +200,7 @@ class LaporanController extends GetxController {
     String toYmd(DateTime dt) =>
         '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
-    // [MODIFIKASI] Normalisasi detail tindakan dan status is_completed agar detail laporan sinkron
+    // [MODIFIKASI] Normalisasi detail tindakan, status is_completed, dan nama pembuat tindakan
     if (m['detail_tindakan'] is List) {
       m['detail_tindakan'] = (m['detail_tindakan'] as List).map((item) {
         if (item is! Map) return item;
@@ -208,8 +208,62 @@ class LaporanController extends GetxController {
         d['id_detail'] = d['id_detail_tindakan'] ?? d['id_detail'];
         d['deskripsi_tindakan'] = d['nama_tindakan'] ?? d['deskripsi_tindakan'] ?? '';
         d['selesai'] = d['is_completed'] == true || d['selesai'] == true;
+        final creatorNik = d['created_by']?.toString().trim() ?? '';
+        var creatorName = '';
+        if (d['creator'] is Map) {
+          creatorName = d['creator']['nama_karyawan']?.toString().trim() ?? '';
+        }
+        if (creatorName.isEmpty) {
+          creatorName = d['created_by_name']?.toString().trim() ?? '';
+        }
+        if (creatorName.isEmpty && creatorNik.isNotEmpty) {
+          creatorName = userName(creatorNik);
+        }
+        d['created_by_name'] = creatorName;
+        var completerName = '';
+        if (d['completer'] is Map) {
+          completerName = d['completer']['nama_karyawan']?.toString().trim() ?? '';
+        }
+        if (completerName.isEmpty) {
+          final cNik = d['completed_by']?.toString().trim() ?? '';
+          if (cNik.isNotEmpty) completerName = userName(cNik);
+        }
+        d['completed_by_name'] = completerName;
         return d;
       }).toList();
+    }
+
+    // [MODIFIKASI] Normalisasi keterangan tindak lanjut terpisah per user
+    if (m['keterangan_pics'] is List) {
+      m['keterangan_pics'] = (m['keterangan_pics'] as List)
+          .whereType<Map>()
+          .map((row) {
+            final entry = Map<String, dynamic>.from(row);
+            final nik = entry['id_nik']?.toString().trim() ?? '';
+            final userObj = entry['user'] is Map ? entry['user'] as Map : null;
+            final rawName = userObj?['nama_karyawan']?.toString().trim() ?? '';
+            final namaUser = rawName.isNotEmpty
+                ? rawName
+                : (nik.isNotEmpty ? userName(nik) : '-');
+            final unitObj = userObj?['unit'] is Map ? userObj!['unit'] as Map : null;
+            var namaUnit = unitObj?['nama_unit']?.toString().trim() ?? '';
+            if (namaUnit.isEmpty && nik.isNotEmpty) {
+              namaUnit = employeeUnitName(nik);
+            }
+            return {
+              'id_keterangan': entry['id_keterangan']?.toString() ?? '',
+              'id_nik': nik,
+              'nama_user': namaUser,
+              'nama_unit': namaUnit,
+              'keterangan': entry['keterangan']?.toString() ?? '',
+              'created_at': entry['created_at']?.toString() ?? '',
+              'updated_at': entry['updated_at']?.toString() ?? '',
+            };
+          })
+          .where((e) => (e['keterangan']?.toString().trim() ?? '').isNotEmpty)
+          .toList();
+    } else {
+      m['keterangan_pics'] = <Map<String, dynamic>>[];
     }
 
     // [MODIFIKASI] Sinkronisasi tanggal mulai tindak lanjut dari database atau item detail_tindakan paling awal
@@ -307,6 +361,83 @@ class LaporanController extends GetxController {
         }
       }
     }
+
+    // [MODIFIKASI] Normalisasi return_count dan seluruh daftar bukti tindak lanjut (mempertahankan file lama & baru saat revisi)
+    int returnCountVal = int.tryParse((m['return_count'] ?? '').toString()) ?? 0;
+    if (returnCountVal == 0 && m['history'] is List) {
+      for (final h in (m['history'] as List).whereType<Map>()) {
+        final act = h['activity_type']?.toString().trim() ?? '';
+        if (act == 'REJECT_REPORT' || act == 'REOPEN_REPORT') {
+          returnCountVal++;
+        }
+      }
+    }
+    m['return_count'] = returnCountVal;
+
+    final normalizedActionFiles = <Map<String, dynamic>>[];
+    if (m['bukti_tindakan_list'] is List && (m['bukti_tindakan_list'] as List).isNotEmpty) {
+      for (final rawEv in (m['bukti_tindakan_list'] as List).whereType<Map>()) {
+        final evMap = Map<String, dynamic>.from(rawEv);
+        var urlStr = (evMap['url'] ?? '').toString().trim();
+        final evId = evMap['id_evidence']?.toString().trim() ?? '';
+        if (urlStr.startsWith('/')) {
+          urlStr = '${ApiService.rootUrl}$urlStr';
+        } else if (urlStr.isEmpty && evId.isNotEmpty) {
+          urlStr = '${ApiService.baseUrl}/evidence/file/$evId';
+        }
+        final upNik = evMap['uploaded_by']?.toString().trim() ?? '';
+        var upName = evMap['uploaded_by_name']?.toString().trim() ?? '';
+        if (upName.isEmpty && upNik.isNotEmpty) {
+          upName = userName(upNik);
+        }
+        final revRound = int.tryParse((evMap['revision_round'] ?? 0).toString()) ?? 0;
+        normalizedActionFiles.add({
+          'id_evidence': evId,
+          'original_name': evMap['original_name']?.toString() ?? 'bukti_tindakan',
+          'url': urlStr,
+          'mime_type': evMap['mime_type']?.toString() ?? '',
+          'file_size': evMap['file_size'],
+          'uploaded_by': upNik,
+          'uploaded_by_name': upName,
+          'created_at': evMap['created_at']?.toString() ?? '',
+          'revision_round': revRound,
+          'is_previous': evMap['is_previous'] == true || (returnCountVal > 0 && revRound < returnCountVal),
+        });
+      }
+    } else if (m['evidence'] is List) {
+      final pelaporNik = m['id_nik_pelapor']?.toString().trim() ?? '';
+      for (final e in (m['evidence'] as List).whereType<Map>()) {
+        final evType = e['evidence_type']?.toString().trim().toUpperCase() ?? '';
+        final uploadedBy = e['uploaded_by']?.toString().trim() ?? '';
+        final hasActionId = e['id_detail_tindakan'] != null;
+        final isActionEv = evType == 'TINDAKAN' ||
+            hasActionId ||
+            (evType.isEmpty && uploadedBy != pelaporNik);
+        if (!isActionEv) continue;
+        final evId = e['id_evidence']?.toString().trim() ?? '';
+        final upName = (e['pengunggah'] is Map
+                ? e['pengunggah']['nama_karyawan']?.toString().trim()
+                : null) ??
+            (uploadedBy.isNotEmpty ? userName(uploadedBy) : '');
+        final revRound = int.tryParse((e['revision_round'] ?? 0).toString()) ?? 0;
+        normalizedActionFiles.add({
+          'id_evidence': evId,
+          'original_name':
+              e['original_name']?.toString() ?? e['stored_name']?.toString() ?? 'bukti_tindakan',
+          'url': evId.isNotEmpty
+              ? '${ApiService.baseUrl}/evidence/file/$evId'
+              : (e['file_path'] != null ? '${ApiService.rootUrl}/storage/evidence/${e['file_path']}' : ''),
+          'mime_type': e['mime_type']?.toString() ?? '',
+          'file_size': e['file_size'],
+          'uploaded_by': uploadedBy,
+          'uploaded_by_name': upName,
+          'created_at': e['created_at']?.toString() ?? '',
+          'revision_round': revRound,
+          'is_previous': returnCountVal > 0 && revRound < returnCountVal,
+        });
+      }
+    }
+    m['bukti_tindakan_list'] = normalizedActionFiles;
 
     // Pastikan jika backend mengirim bukti_url relatif, ubah menjadi full URL yang dapat diakses
     if (m['bukti_url'] != null && m['bukti_url'].toString().startsWith('/')) {
@@ -711,6 +842,33 @@ class LaporanController extends GetxController {
       return false;
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  // [MODIFIKASI] Simpan keterangan tindak lanjut terpisah per user tanpa menimpa keterangan PIC lain
+  Future<String?> saveKeteranganPerUser({
+    required String idLaporan,
+    required String keterangan,
+  }) async {
+    try {
+      final dio = await ApiService.getClient();
+      final response = await dio.put(
+        '/laporan/$idLaporan/keterangan',
+        data: {'keterangan': keterangan},
+      );
+      if (response.statusCode == 200) {
+        await fetchLaporanData();
+        if (Get.isRegistered<NotificationService>()) {
+          NotificationService.to.fetchNotifications(silent: true);
+        }
+        return null;
+      }
+      return 'Gagal menyimpan keterangan.';
+    } on DioException catch (e) {
+      return e.response?.data?['message']?.toString() ??
+          'Gagal menyimpan keterangan: ${e.message}';
+    } catch (e) {
+      return 'Gagal menyimpan keterangan: $e';
     }
   }
 
