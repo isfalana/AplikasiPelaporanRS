@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../core/theme/app_colors.dart';
 import '../data/services/master_data_store.dart';
 import '../modules/auth/controllers/dashboard_controller.dart';
+import 'mobile_bottom_nav.dart';
 import 'sidebar_widgets.dart';
 // [MODIFIKASI] Import NotificationBellWidget untuk header desktop dan mobile
 import 'notification_bell_widget.dart';
@@ -28,6 +30,33 @@ class MainLayoutWidget extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        // [MODIFIKASI] Gunakan bottom navigation bergaya Telegram khusus aplikasi native Android & iOS (tampilan Web tetap memakai Sidebar)
+        final isNativeMobilePlatform = !kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS);
+        final shortestSide = MediaQuery.sizeOf(context).shortestSide;
+        final useMobileBottomNav = isNativeMobilePlatform &&
+            (constraints.maxWidth < 900 || shortestSide < 600);
+
+        if (useMobileBottomNav) {
+          return Scaffold(
+            backgroundColor: AppColors.surface,
+            appBar: MobileBottomNavBar.buildAppBar(
+              context,
+              title: title,
+              dashboardController: dashboardController,
+              extraActions: desktopActions,
+            ),
+            body: child,
+            bottomNavigationBar: Obx(() {
+              return MobileBottomNavBar(
+                currentRoute: Get.currentRoute,
+                permissions: dashboardController.permissions,
+              );
+            }),
+          );
+        }
+
         final isMobile = constraints.maxWidth < 800;
         if (isMobile) {
           return Scaffold(

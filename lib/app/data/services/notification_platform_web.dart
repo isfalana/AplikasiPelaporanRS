@@ -5,6 +5,12 @@ import 'dart:html' as html;
 import 'dart:js' as js;
 import 'package:flutter/foundation.dart';
 
+Future<void> initSystemNotificationHandler({
+  required void Function(String idLaporan) onNotificationTap,
+}) async {}
+
+bool platformUsesNativeSystemSound() => false;
+
 void requestSystemNotificationPermission() {
   try {
     if (js.context.hasProperty('requestWebNotificationPermission')) {

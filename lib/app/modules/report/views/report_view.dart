@@ -1,8 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:excel/excel.dart' hide Border, BorderStyle;
 import 'package:excel/excel.dart' as excel show Border, BorderStyle;
-import 'package:file_saver/file_saver.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -12,9 +10,203 @@ import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_buttons.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/file_export_helper.dart';
 import '../../../global_widgets/main_layout_widget.dart';
 import '../../auth/controllers/dashboard_controller.dart';
 import '../controllers/report_controller.dart';
+
+// [MODIFIKASI] Ekstrak generator bytes Excel agar dapat dipakai lintas platform dan diuji langsung
+Uint8List buildReportExcelBytes({
+  required List<String> headers,
+  required List<List<String>> rows,
+  required String periodLabel,
+  required String type,
+  required String status,
+  required String timeliness,
+  required String unit,
+  DateTime? printedAt,
+}) {
+  final workbook = Excel.createExcel();
+
+  // Pakai sheet bawaan sebagai sheet laporan agar tidak ada sheet kosong.
+  final defaultSheet = workbook.getDefaultSheet();
+  if (defaultSheet != null && defaultSheet != 'Report') {
+    workbook.rename(defaultSheet, 'Report');
+  }
+  final sheet = workbook['Report'];
+  for (final name in workbook.sheets.keys.toList()) {
+    if (name != 'Report') workbook.delete(name);
+  }
+  workbook.setDefaultSheet('Report');
+
+  final lastColumn = headers.isEmpty ? 0 : headers.length - 1;
+  final border = excel.Border(
+    borderStyle: excel.BorderStyle.Thin,
+    borderColorHex: ExcelColor.grey400,
+  );
+  final headerStyle = CellStyle(
+    bold: true,
+    fontSize: 10,
+    fontColorHex: ExcelColor.white,
+    backgroundColorHex: ExcelColor.fromHexString('FF8C3DD8'),
+    horizontalAlign: HorizontalAlign.Center,
+    verticalAlign: VerticalAlign.Center,
+    textWrapping: TextWrapping.WrapText,
+    leftBorder: border,
+    rightBorder: border,
+    topBorder: border,
+    bottomBorder: border,
+  );
+  final bodyStyle = CellStyle(
+    fontSize: 10,
+    fontColorHex: ExcelColor.fromHexString('FF333333'),
+    verticalAlign: VerticalAlign.Center,
+    textWrapping: TextWrapping.WrapText,
+    leftBorder: border,
+    rightBorder: border,
+    topBorder: border,
+    bottomBorder: border,
+  );
+  final alternateStyle = bodyStyle.copyWith(
+    backgroundColorHexVal: ExcelColor.grey50,
+  );
+
+  void writeMergedRow(
+    int rowIndex,
+    String text,
+    CellStyle style, {
+    double height = 22,
+  }) {
+    final start = CellIndex.indexByColumnRow(
+      columnIndex: 0,
+      rowIndex: rowIndex,
+    );
+    final end = CellIndex.indexByColumnRow(
+      columnIndex: lastColumn,
+      rowIndex: rowIndex,
+    );
+    sheet.merge(start, end, customValue: TextCellValue(text));
+    for (var column = 0; column <= lastColumn; column++) {
+      sheet
+              .cell(
+                CellIndex.indexByColumnRow(
+                  columnIndex: column,
+                  rowIndex: rowIndex,
+                ),
+              )
+              .cellStyle =
+          style;
+    }
+    sheet.setRowHeight(rowIndex, height);
+  }
+
+  writeMergedRow(
+    0,
+    'LAPORAN PERMATA',
+    CellStyle(
+      bold: true,
+      fontSize: 16,
+      fontColorHex: ExcelColor.fromHexString('FF333333'),
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+    ),
+    height: 28,
+  );
+  writeMergedRow(
+    1,
+    'Rekapitulasi Laporan dan Tindak Lanjut',
+    CellStyle(
+      fontSize: 11,
+      fontColorHex: ExcelColor.grey700,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+    ),
+  );
+  writeMergedRow(
+    2,
+    'Periode: $periodLabel    •    Jenis: $type    •    Status: '
+    '$status    •    Ketepatan Waktu: $timeliness    •    Unit: $unit',
+    CellStyle(
+      fontSize: 9,
+      fontColorHex: ExcelColor.grey600,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+    ),
+  );
+  sheet.setRowHeight(3, 8);
+
+  const headerRow = 4;
+  for (var column = 0; column < headers.length; column++) {
+    final cell = sheet.cell(
+      CellIndex.indexByColumnRow(columnIndex: column, rowIndex: headerRow),
+    );
+    cell.value = TextCellValue(headers[column]);
+    cell.cellStyle = headerStyle;
+  }
+  sheet.setRowHeight(headerRow, 34);
+
+  for (var index = 0; index < rows.length; index++) {
+    final rowIndex = headerRow + 1 + index;
+    sheet.insertRowIterables(
+      rows[index].map(TextCellValue.new).toList(),
+      rowIndex,
+    );
+    final style = index.isEven ? bodyStyle : alternateStyle;
+    for (var column = 0; column < headers.length; column++) {
+      sheet
+              .cell(
+                CellIndex.indexByColumnRow(
+                  columnIndex: column,
+                  rowIndex: rowIndex,
+                ),
+              )
+              .cellStyle =
+          style;
+    }
+    sheet.setRowHeight(rowIndex, 30);
+  }
+
+  final footerRow = headerRow + rows.length + 2;
+  writeMergedRow(
+    footerRow,
+    'Jumlah data: ${rows.length}',
+    CellStyle(
+      bold: true,
+      fontSize: 10,
+      fontColorHex: ExcelColor.fromHexString('FF333333'),
+      horizontalAlign: HorizontalAlign.Left,
+      verticalAlign: VerticalAlign.Center,
+    ),
+  );
+  final printed = printedAt ?? DateTime.now();
+  writeMergedRow(
+    footerRow + 1,
+    'Dicetak: ${printed.day.toString().padLeft(2, '0')}/'
+    '${printed.month.toString().padLeft(2, '0')}/${printed.year} '
+    '${printed.hour.toString().padLeft(2, '0')}:'
+    '${printed.minute.toString().padLeft(2, '0')}',
+    CellStyle(
+      fontSize: 9,
+      fontColorHex: ExcelColor.grey600,
+      horizontalAlign: HorizontalAlign.Left,
+      verticalAlign: VerticalAlign.Center,
+    ),
+  );
+
+  // [MODIFIKASI] Lebar kolom PIC di Excel disesuaikan menjadi 26 dan tambah kolom Ketepatan Waktu (16)
+  const columnWidths = <double>[14, 14, 18, 34, 26, 26, 36, 12, 20, 14, 16];
+  for (var column = 0;
+      column < columnWidths.length && column < headers.length;
+      column++) {
+    sheet.setColumnWidth(column, columnWidths[column]);
+  }
+
+  final bytes = workbook.encode();
+  if (bytes == null || bytes.isEmpty) {
+    throw Exception('Data Excel tidak dapat dibuat.');
+  }
+  return Uint8List.fromList(bytes);
+}
 
 class ReportView extends GetView<ReportController> {
   const ReportView({super.key});
@@ -218,202 +410,40 @@ class _ReportContentState extends State<_ReportContent> {
         bytes: await document.save(),
         filename: 'laporan_permata.pdf',
       );
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) _showExportError('PDF', error);
     }
   }
 
   Future<void> _exportExcel() async {
     try {
-      final workbook = Excel.createExcel();
-
-      // Pakai sheet bawaan sebagai sheet laporan agar tidak ada sheet kosong.
-      final defaultSheet = workbook.getDefaultSheet();
-      if (defaultSheet != null && defaultSheet != 'Report') {
-        workbook.rename(defaultSheet, 'Report');
-      }
-      final sheet = workbook['Report'];
-      for (final name in workbook.sheets.keys.toList()) {
-        if (name != 'Report') workbook.delete(name);
-      }
-      workbook.setDefaultSheet('Report');
-
-      final headers = ReportController.exportHeaders;
-      final rows = controller.exportRows;
-      final lastColumn = headers.length - 1;
-      final border = excel.Border(
-        borderStyle: excel.BorderStyle.Thin,
-        borderColorHex: ExcelColor.grey400,
+      final bytes = buildReportExcelBytes(
+        headers: ReportController.exportHeaders,
+        rows: controller.exportRows,
+        periodLabel: _periodLabel(),
+        type: controller.selectedType.value,
+        status: controller.selectedStatus.value,
+        timeliness: controller.selectedTimeliness.value,
+        unit: controller.selectedUnit.value,
       );
-      final headerStyle = CellStyle(
-        bold: true,
-        fontSize: 10,
-        fontColorHex: ExcelColor.white,
-        backgroundColorHex: ExcelColor.fromHexString('FF8C3DD8'),
-        horizontalAlign: HorizontalAlign.Center,
-        verticalAlign: VerticalAlign.Center,
-        textWrapping: TextWrapping.WrapText,
-        leftBorder: border,
-        rightBorder: border,
-        topBorder: border,
-        bottomBorder: border,
+      final fileName =
+          'laporan_permata_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+      final savedLocation = await FileExportHelper.saveAndShareFile(
+        fileName: fileName,
+        bytes: bytes,
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareOnMobile: true,
       );
-      final bodyStyle = CellStyle(
-        fontSize: 10,
-        fontColorHex: ExcelColor.fromHexString('FF333333'),
-        verticalAlign: VerticalAlign.Center,
-        textWrapping: TextWrapping.WrapText,
-        leftBorder: border,
-        rightBorder: border,
-        topBorder: border,
-        bottomBorder: border,
-      );
-      final alternateStyle = bodyStyle.copyWith(
-        backgroundColorHexVal: ExcelColor.grey50,
-      );
-
-      void writeMergedRow(
-        int rowIndex,
-        String text,
-        CellStyle style, {
-        double height = 22,
-      }) {
-        final start = CellIndex.indexByColumnRow(
-          columnIndex: 0,
-          rowIndex: rowIndex,
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.success,
+            content: Text('Export Excel berhasil disimpan ($savedLocation)'),
+          ),
         );
-        final end = CellIndex.indexByColumnRow(
-          columnIndex: lastColumn,
-          rowIndex: rowIndex,
-        );
-        sheet.merge(start, end, customValue: TextCellValue(text));
-        for (var column = 0; column <= lastColumn; column++) {
-          sheet
-                  .cell(
-                    CellIndex.indexByColumnRow(
-                      columnIndex: column,
-                      rowIndex: rowIndex,
-                    ),
-                  )
-                  .cellStyle =
-              style;
-        }
-        sheet.setRowHeight(rowIndex, height);
       }
-
-      writeMergedRow(
-        0,
-        'LAPORAN PERMATA',
-        CellStyle(
-          bold: true,
-          fontSize: 16,
-          fontColorHex: ExcelColor.fromHexString('FF333333'),
-          horizontalAlign: HorizontalAlign.Center,
-          verticalAlign: VerticalAlign.Center,
-        ),
-        height: 28,
-      );
-      writeMergedRow(
-        1,
-        'Rekapitulasi Laporan dan Tindak Lanjut',
-        CellStyle(
-          fontSize: 11,
-          fontColorHex: ExcelColor.grey700,
-          horizontalAlign: HorizontalAlign.Center,
-          verticalAlign: VerticalAlign.Center,
-        ),
-      );
-      writeMergedRow(
-        2,
-        'Periode: ${_periodLabel()}    •    Jenis: '
-        '${controller.selectedType.value}    •    Status: '
-        '${controller.selectedStatus.value}    •    Ketepatan Waktu: '
-        '${controller.selectedTimeliness.value}    •    Unit: '
-        '${controller.selectedUnit.value}',
-        CellStyle(
-          fontSize: 9,
-          fontColorHex: ExcelColor.grey600,
-          horizontalAlign: HorizontalAlign.Center,
-          verticalAlign: VerticalAlign.Center,
-        ),
-      );
-      sheet.setRowHeight(3, 8);
-
-      const headerRow = 4;
-      for (var column = 0; column < headers.length; column++) {
-        final cell = sheet.cell(
-          CellIndex.indexByColumnRow(columnIndex: column, rowIndex: headerRow),
-        );
-        cell.value = TextCellValue(headers[column]);
-        cell.cellStyle = headerStyle;
-      }
-      sheet.setRowHeight(headerRow, 34);
-
-      for (var index = 0; index < rows.length; index++) {
-        final rowIndex = headerRow + 1 + index;
-        sheet.insertRowIterables(
-          rows[index].map(TextCellValue.new).toList(),
-          rowIndex,
-        );
-        final style = index.isEven ? bodyStyle : alternateStyle;
-        for (var column = 0; column < headers.length; column++) {
-          sheet
-                  .cell(
-                    CellIndex.indexByColumnRow(
-                      columnIndex: column,
-                      rowIndex: rowIndex,
-                    ),
-                  )
-                  .cellStyle =
-              style;
-        }
-        sheet.setRowHeight(rowIndex, 30);
-      }
-
-      final footerRow = headerRow + rows.length + 2;
-      writeMergedRow(
-        footerRow,
-        'Jumlah data: ${rows.length}',
-        CellStyle(
-          bold: true,
-          fontSize: 10,
-          fontColorHex: ExcelColor.fromHexString('FF333333'),
-          horizontalAlign: HorizontalAlign.Left,
-          verticalAlign: VerticalAlign.Center,
-        ),
-      );
-      final printed = DateTime.now();
-      writeMergedRow(
-        footerRow + 1,
-        'Dicetak: ${printed.day.toString().padLeft(2, '0')}/'
-        '${printed.month.toString().padLeft(2, '0')}/${printed.year} '
-        '${printed.hour.toString().padLeft(2, '0')}:'
-        '${printed.minute.toString().padLeft(2, '0')}',
-        CellStyle(
-          fontSize: 9,
-          fontColorHex: ExcelColor.grey600,
-          horizontalAlign: HorizontalAlign.Left,
-          verticalAlign: VerticalAlign.Center,
-        ),
-      );
-
-      // [MODIFIKASI] Lebar kolom PIC di Excel disesuaikan menjadi 26 dan tambah kolom Ketepatan Waktu (16)
-      const columnWidths = <double>[14, 14, 18, 34, 26, 26, 36, 12, 20, 14, 16];
-      for (var column = 0; column < columnWidths.length; column++) {
-        sheet.setColumnWidth(column, columnWidths[column]);
-      }
-
-      final bytes = workbook.encode();
-      if (bytes == null) {
-        throw Exception('Data Excel tidak dapat dibuat.');
-      }
-      await FileSaver.instance.saveFile(
-        name: 'laporan_permata_${DateTime.now().millisecondsSinceEpoch}',
-        bytes: Uint8List.fromList(bytes),
-        ext: 'xlsx',
-        mimeType: MimeType.microsoftExcel,
-      );
-    } on Exception catch (error) {
+    } catch (error) {
       if (mounted) _showExportError('Excel', error);
     }
   }

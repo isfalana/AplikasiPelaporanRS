@@ -212,7 +212,7 @@ class SidebarWidget extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 230),
             onSelected: (value) {
               if (value == 'profile') {
-                _showProfile(
+                showProfileDialog(
                   context,
                   name: profileName,
                   unit: unitName,
@@ -393,7 +393,8 @@ class SidebarWidget extends StatelessWidget {
     );
   }
 
-  void _showProfile(
+  // [MODIFIKASI] Jadikan dialog profil static agar dapat dipakai ulang oleh menu akun navigasi mobile
+  static void showProfileDialog(
     BuildContext context, {
     required String name,
     required String unit,
@@ -562,7 +563,7 @@ class SidebarWidget extends StatelessWidget {
     );
   }
 
-  Widget _profileRow(
+  static Widget _profileRow(
     IconData icon,
     String label,
     String value, {
