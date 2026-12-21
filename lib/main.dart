@@ -1,4 +1,6 @@
 // lib/main.dart
+import 'dart:ui' as ui;
+
 import 'package:firebase_core/firebase_core.dart'; // Wajib diimpor
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -48,6 +50,8 @@ Future<void> _ensureBackgroundLocalNotifications() async {
 // [MODIFIKASI] Handler top-level FCM untuk notifikasi saat aplikasi di background/terminated (Android & iOS)
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  ui.DartPluginRegistrant.ensureInitialized();
   try {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
@@ -67,7 +71,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     final data = message.data;
     final title = (data['title'] ?? '').toString().trim();
     final body = (data['body'] ?? data['message'] ?? '').toString().trim();
-    if (title.isEmpty && body.isEmpty) return;
+    final hasPayload = data.isNotEmpty || title.isNotEmpty || body.isNotEmpty;
+    if (!hasPayload) return;
 
     await _ensureBackgroundLocalNotifications();
 
@@ -90,10 +95,15 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
     const details = NotificationDetails(android: androidDetails);
 
+    final resolvedTitle = title.isEmpty ? 'Lapor Permata' : title;
+    final resolvedBody = body.isEmpty
+        ? 'Ada pembaruan laporan. Buka aplikasi untuk melihat detail.'
+        : body;
+
     await _backgroundLocalNotifications.show(
       notifId,
-      title.isEmpty ? 'Lapor Permata' : title,
-      body,
+      resolvedTitle,
+      resolvedBody,
       details,
       payload: idLaporan.isEmpty ? null : idLaporan,
     );
