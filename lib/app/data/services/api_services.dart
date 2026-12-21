@@ -9,10 +9,10 @@ class ApiService {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS) {
-      return 'https://addressing-reminder-com-replacing.trycloudflare.com/api';
+      return 'https://tes.teslaporpemata333.dpdns.org/api';
     } else {
       // IP khusus untuk Emulator Android agar bisa mengakses localhost komputer
-      return 'https://addressing-reminder-com-replacing.trycloudflare.com/api';
+      return 'https://tes.teslaporpemata333.dpdns.org/api';
     }
   }
 
