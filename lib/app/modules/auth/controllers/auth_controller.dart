@@ -87,12 +87,9 @@ class AuthController extends GetxController {
           await lapCtrl.fetchPrioritas();
         }
 
-        // [MODIFIKASI] Ambil notifikasi terbaru dan minta izin notifikasi sistem untuk akun yang login
+        // [MODIFIKASI] Inisialisasi ulang notifikasi & sinkronisasi token FCM untuk akun yang login tanpa izin ganda
         if (Get.isRegistered<NotificationService>()) {
-          final notif = Get.find<NotificationService>();
-          notif.requestPermission();
-          await notif.fetchNotifications();
-          await notif.init();
+          await Get.find<NotificationService>().init();
         }
 
         Get.snackbar(

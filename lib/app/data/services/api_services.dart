@@ -37,22 +37,28 @@ class ApiService {
     ),
   );
 
-  static Future<Dio> getClient() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? token = prefs.getString('jwt_token');
+  static bool _interceptorAttached = false;
 
+  static Future<Dio> getClient() async {
     _dio.options.baseUrl = baseUrl;
-    _dio.interceptors.clear();
-    _dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) {
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
-          }
-          return handler.next(options);
-        },
-      ),
-    );
+    // [MODIFIKASI] Pasang interceptor sekali saja agar request paralel tidak saling menghapus header Authorization
+    if (!_interceptorAttached) {
+      _interceptorAttached = true;
+      _dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString('jwt_token');
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            } else {
+              options.headers.remove('Authorization');
+            }
+            return handler.next(options);
+          },
+        ),
+      );
+    }
     return _dio;
   }
 }
