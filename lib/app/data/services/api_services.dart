@@ -9,10 +9,10 @@ class ApiService {
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.macOS) {
-      return 'https://tes.teslaporpermata333.dpdns.org/api';
+      return 'https://mph.applaporpermata.my.id/api';
     } else {
       // IP khusus untuk Emulator Android agar bisa mengakses localhost komputer
-      return 'https://tes.teslaporpermata333.dpdns.org/api';
+      return 'https://mph.applaporpermata.my.id/api';
     }
   }
 
