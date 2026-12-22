@@ -247,12 +247,11 @@ class DashboardController extends GetxController {
     await prefs.remove('nama_role');
     await prefs.setBool('device_notification_enabled', deviceNotif);
 
-    // [MODIFIKASI] Bersihkan daftar notifikasi sesi pengguna saat ini
+    // [MODIFIKASI] Bersihkan sesi notifikasi pengguna saat ini sambil mempertahankan preferensi perangkat
     if (Get.isRegistered<NotificationService>()) {
-      final notif = Get.find<NotificationService>();
-      notif.notifications.clear();
-      notif.unreadCount.value = 0;
-      notif.isDeviceNotificationEnabled.value = deviceNotif;
+      Get.find<NotificationService>().resetSession(
+        keepDeviceNotificationEnabled: deviceNotif,
+      );
     }
 
     // Laporan sengaja tidak dihapus: data laporan tersimpan di memori agar PIC

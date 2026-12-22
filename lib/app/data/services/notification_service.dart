@@ -13,7 +13,7 @@ import 'notification_platform_helper.dart';
 // [MODIFIKASI] Service terpusat untuk notifikasi lintas platform (Web, Desktop, Mobile)
 // Mengelola in-app notifications, status badge, FCM push tokens, polling real-time cepat (5s), 
 // dan pop-up latar belakang (Web Background Native Notification)
-class NotificationService extends GetxService {
+class NotificationService extends GetxService with WidgetsBindingObserver {
   static NotificationService get to => Get.find<NotificationService>();
 
   final notifications = <Map<String, dynamic>>[].obs;
@@ -24,7 +24,9 @@ class NotificationService extends GetxService {
 
   Timer? _pollingTimer;
   int _lastKnownUnreadCount = 0;
-  bool _isInitialized = false;
+  bool _fcmListenersAttached = false;
+  bool _initialMessageChecked = false;
+  bool _isFetchingNotifications = false;
   bool _isInitialFetch = true;
   String _activeSessionNik = '';
   String? _cachedFcmToken;
@@ -42,16 +44,47 @@ class NotificationService extends GetxService {
   @override
   void onInit() {
     super.onInit();
+    // [MODIFIKASI] Pantau lifecycle aplikasi agar polling & sinkronisasi FCM pulih saat app kembali aktif
+    WidgetsBinding.instance.addObserver(this);
     init();
   }
 
   @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollingTimer?.cancel();
     super.onClose();
   }
 
-  /// Inisialisasi service: setup FCM (Web/Mobile), polling (Desktop/Web/Mobile), dan ambil notifikasi awal
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _ensurePollingActive();
+      fetchNotifications(silent: true);
+      syncFcmToken();
+    }
+  }
+
+  /// [MODIFIKASI] Reset state sesi notifikasi saat pengguna logout tanpa mengubah preferensi perangkat
+  void resetSession({required bool keepDeviceNotificationEnabled}) {
+    _activeSessionNik = '';
+    _isInitialFetch = true;
+    _lastKnownUnreadCount = 0;
+    _alertedNotificationIds.clear();
+    _lastAlertSignature = '';
+    _lastRegisteredNik = '';
+    notifications.clear();
+    unreadCount.value = 0;
+    isDeviceNotificationEnabled.value = keepDeviceNotificationEnabled;
+  }
+
+  void _ensurePollingActive() {
+    if (_pollingTimer == null || !_pollingTimer!.isActive) {
+      _startPolling();
+    }
+  }
+
+  /// Inisialisasi service: setup polling, ambil notifikasi awal, lalu setup FCM tanpa bentrok izin
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final currentNik = prefs.getString('id_nik')?.trim() ?? '';
@@ -82,20 +115,14 @@ class NotificationService extends GetxService {
           NotificationPlatformHelper.isPermissionGranted();
     }
 
+    // [MODIFIKASI] Pastikan polling 5 detik aktif terlebih dahulu sebelum menunggu setup FCM/permission
+    _ensurePollingActive();
+
     // Muat notifikasi awal
     await fetchNotifications(silent: true);
 
-    // Minta izin notifikasi browser / OS
-    requestPermission();
-
-    if (!_isInitialized) {
-      _isInitialized = true;
-      // Setup Firebase Cloud Messaging untuk Web & Mobile
-      await _setupFcm();
-
-      // Setup periodic polling real-time setiap 5 detik untuk sinkronisasi cepat
-      _startPolling();
-    }
+    // Setup Firebase Cloud Messaging (listener dipasang dulu, izin tunggal per platform)
+    await _setupFcm();
 
     // [MODIFIKASI] Pastikan token FCM selalu tersinkronisasi setelah user login
     await syncFcmToken();
@@ -158,25 +185,75 @@ class NotificationService extends GetxService {
     try {
       final messaging = FirebaseMessaging.instance;
 
-      await messaging.setForegroundNotificationPresentationOptions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+      // [MODIFIKASI] Pasang listener FCM lebih dulu agar pesan foreground/tap tidak hilang saat request permission
+      if (!_fcmListenersAttached) {
+        _fcmListenersAttached = true;
 
-      // Request permission untuk Web & Mobile
-      final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
+        messaging.onTokenRefresh.listen((newToken) {
+          _cachedFcmToken = newToken;
+          _lastRegisteredToken = '';
+          syncFcmToken();
+        });
 
-      debugPrint('[NotificationService] Status izin FCM: ${settings.authorizationStatus}');
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          debugPrint('[NotificationService] Pesan foreground diterima: ${message.notification?.title ?? message.data['title']}');
+          _handleForegroundMessage(message);
+        });
+
+        FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+          debugPrint('[NotificationService] Notifikasi diklik di background: ${message.data}');
+          final idLaporan = message.data['id_laporan']?.toString();
+          final type = message.data['type']?.toString();
+          if (idLaporan != null && idLaporan.isNotEmpty) {
+            openLaporanDetail(idLaporan, type: type);
+          }
+        });
+      }
+
+      try {
+        await messaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      } catch (e) {
+        debugPrint('[NotificationService] Info foreground presentation options: $e');
+      }
+
+      // [MODIFIKASI] Gunakan satu jalur permintaan izin per platform agar tidak bentrok di Android 13+/HyperOS
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final granted = await NotificationPlatformHelper.requestPermissionAsync()
+              .timeout(
+            const Duration(seconds: 8),
+            onTimeout: () => NotificationPlatformHelper.isPermissionGranted(),
+          );
+          debugPrint('[NotificationService] Status izin notifikasi Android: $granted');
+        } catch (permErr) {
+          debugPrint('[NotificationService] Info izin Android: $permErr');
+        }
+      } else {
+        try {
+          final settings = await messaging
+              .requestPermission(
+                alert: true,
+                badge: true,
+                sound: true,
+                provisional: false,
+              )
+              .timeout(const Duration(seconds: 8));
+          debugPrint('[NotificationService] Status izin FCM: ${settings.authorizationStatus}');
+        } catch (permErr) {
+          debugPrint('[NotificationService] Info izin FCM: $permErr');
+        }
+      }
 
       // Ambil FCM Token
       try {
-        final token = await messaging.getToken();
+        final token = await messaging.getToken().timeout(
+          const Duration(seconds: 10),
+          onTimeout: () => null,
+        );
         if (token != null && token.isNotEmpty) {
           _cachedFcmToken = token;
           debugPrint('[NotificationService] FCM Token diperoleh');
@@ -186,38 +263,18 @@ class NotificationService extends GetxService {
         debugPrint('[NotificationService] Info FCM token: $tokenErr');
       }
 
-      // Dengarkan pembaharuan token
-      messaging.onTokenRefresh.listen((newToken) {
-        _cachedFcmToken = newToken;
-        _lastRegisteredToken = '';
-        syncFcmToken();
-      });
-
-      // Tangani pembukaan aplikasi dari notifikasi saat kondisi terminated
-      final initialMessage = await messaging.getInitialMessage();
-      if (initialMessage != null) {
-        final idLaporan = initialMessage.data['id_laporan']?.toString();
-        final type = initialMessage.data['type']?.toString();
-        if (idLaporan != null && idLaporan.isNotEmpty) {
-          openLaporanDetail(idLaporan, type: type);
+      // Tangani pembukaan aplikasi dari notifikasi saat kondisi terminated (sekali saja)
+      if (!_initialMessageChecked) {
+        _initialMessageChecked = true;
+        final initialMessage = await messaging.getInitialMessage();
+        if (initialMessage != null) {
+          final idLaporan = initialMessage.data['id_laporan']?.toString();
+          final type = initialMessage.data['type']?.toString();
+          if (idLaporan != null && idLaporan.isNotEmpty) {
+            openLaporanDetail(idLaporan, type: type);
+          }
         }
       }
-
-      // Dengarkan pesan yang masuk saat aplikasi sedang dibuka (Foreground)
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        debugPrint('[NotificationService] Pesan foreground diterima: ${message.notification?.title}');
-        _handleForegroundMessage(message);
-      });
-
-      // Dengarkan jika notifikasi diklik saat aplikasi di background
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        debugPrint('[NotificationService] Notifikasi diklik di background: ${message.data}');
-        final idLaporan = message.data['id_laporan']?.toString();
-        final type = message.data['type']?.toString();
-        if (idLaporan != null && idLaporan.isNotEmpty) {
-          openLaporanDetail(idLaporan, type: type);
-        }
-      });
     } catch (e) {
       debugPrint('[NotificationService] Info inisialisasi FCM: $e');
     }
@@ -359,8 +416,12 @@ class NotificationService extends GetxService {
 
   /// Menangani pesan yang masuk saat aplikasi aktif di foreground
   void _handleForegroundMessage(RemoteMessage message) {
-    final title = message.notification?.title ?? 'Notifikasi Baru';
-    final body = message.notification?.body ?? '';
+    final title = message.notification?.title ??
+        message.data['title']?.toString() ??
+        'Notifikasi Baru';
+    final body = message.notification?.body ??
+        message.data['body']?.toString() ??
+        '';
     final idLaporan = message.data['id_laporan']?.toString();
     final type = message.data['type']?.toString();
     final idNotification = message.data['id_notification']?.toString();
@@ -422,10 +483,13 @@ class NotificationService extends GetxService {
 
   /// Mengambil daftar notifikasi dari server
   Future<void> fetchNotifications({bool silent = false}) async {
+    if (_isFetchingNotifications && silent) return;
+
     final prefs = await SharedPreferences.getInstance();
     final jwt = prefs.getString('jwt_token');
     if (jwt == null || jwt.isEmpty) return;
 
+    _isFetchingNotifications = true;
     if (!silent) isLoading.value = true;
     try {
       final dio = await ApiService.getClient();
@@ -448,22 +512,41 @@ class NotificationService extends GetxService {
               _alertedNotificationIds.add(itemId);
             }
           }
-        } else if (count > _lastKnownUnreadCount && list.isNotEmpty) {
-          final newest = list.first;
-          if (newest['is_read'] != true) {
-            final title = newest['title']?.toString() ?? 'Notifikasi Baru';
-            final body = newest['body']?.toString() ?? '';
-            final idLaporan = newest['id_laporan']?.toString();
-            final type = newest['type']?.toString();
-            final idNotification = newest['id_notification']?.toString();
+        } else {
+          // [MODIFIKASI] Deteksi semua notifikasi unread yang belum pernah diberi alert (tidak hanya saat count naik)
+          final unseenUnread = list.where((item) {
+            if (item['is_read'] == true) return false;
+            final itemId = item['id_notification']?.toString() ?? '';
+            return itemId.isNotEmpty && !_alertedNotificationIds.contains(itemId);
+          }).toList();
 
+          if (unseenUnread.isNotEmpty) {
+            final newest = unseenUnread.first;
             _dispatchNotificationAlert(
-              idNotification: idNotification,
-              title: title,
-              body: body,
-              idLaporan: idLaporan,
-              type: type,
+              idNotification: newest['id_notification']?.toString(),
+              title: newest['title']?.toString() ?? 'Notifikasi Baru',
+              body: newest['body']?.toString() ?? '',
+              idLaporan: newest['id_laporan']?.toString(),
+              type: newest['type']?.toString(),
             );
+            for (final extra in unseenUnread.skip(1)) {
+              final extraId = extra['id_notification']?.toString();
+              if (extraId != null && extraId.isNotEmpty) {
+                _alertedNotificationIds.add(extraId);
+              }
+            }
+          } else if (count > _lastKnownUnreadCount && list.isNotEmpty) {
+            final newest = list.first;
+            final newestId = newest['id_notification']?.toString() ?? '';
+            if (newest['is_read'] != true && newestId.isEmpty) {
+              _dispatchNotificationAlert(
+                idNotification: null,
+                title: newest['title']?.toString() ?? 'Notifikasi Baru',
+                body: newest['body']?.toString() ?? '',
+                idLaporan: newest['id_laporan']?.toString(),
+                type: newest['type']?.toString(),
+              );
+            }
           }
         }
 
@@ -475,6 +558,7 @@ class NotificationService extends GetxService {
     } catch (e) {
       debugPrint('[NotificationService] Gagal fetch notifications: $e');
     } finally {
+      _isFetchingNotifications = false;
       if (!silent) isLoading.value = false;
     }
   }
