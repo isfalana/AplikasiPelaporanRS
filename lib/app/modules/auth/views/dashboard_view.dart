@@ -340,7 +340,8 @@ class DashboardView extends GetView<DashboardController> {
         ),
         ReportInfoItem(
           icon: Icons.event_outlined,
-          label: 'Deadline',
+          // [MODIFIKASI] Ubah label UI Deadline menjadi Tenggat Penyelesaian
+          label: 'Tenggat Penyelesaian',
           // [MODIFIKASI] Format deadline menjadi DD-MM-YYYY
           value: controller.formatDisplayDate(deadline),
         ),

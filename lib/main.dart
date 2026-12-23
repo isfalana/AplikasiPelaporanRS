@@ -32,7 +32,7 @@ Future<void> _ensureBackgroundLocalNotifications() async {
     _kNotifChannelId,
     _kNotifChannelName,
     description:
-        'Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat deadline',
+        'Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat tenggat penyelesaian',
     importance: Importance.high,
     playSound: true,
     enableVibration: true,
@@ -85,7 +85,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       _kNotifChannelId,
       _kNotifChannelName,
       channelDescription:
-          'Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat deadline',
+          'Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat tenggat penyelesaian',
       importance: Importance.high,
       priority: Priority.high,
       icon: '@drawable/ic_stat_notification',

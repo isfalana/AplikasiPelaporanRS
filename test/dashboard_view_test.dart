@@ -115,7 +115,7 @@ void main() {
     expect(find.text('Kirim'), findsOneWidget);
     expect(find.text('Kerusakan AC Ruang IGD'), findsOneWidget);
     expect(find.text('Tanggal laporan'), findsWidgets);
-    expect(find.text('Deadline'), findsWidgets);
+    expect(find.text('Tenggat Penyelesaian'), findsWidgets);
     expect(find.text('Last update by'), findsWidgets);
     final subjectField = tester.getRect(
       find.byWidgetPredicate(
