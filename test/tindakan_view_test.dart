@@ -376,7 +376,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
 
     expect(find.text('Tanggal laporan'), findsWidgets);
-    expect(find.text('Deadline'), findsWidgets);
+    expect(find.text('Tenggat Penyelesaian'), findsWidgets);
     expect(find.text('09/11/2026'), findsWidgets);
     expect(find.text('11/11/2026'), findsWidgets);
     expect(find.text('2026-11-09'), findsNothing);

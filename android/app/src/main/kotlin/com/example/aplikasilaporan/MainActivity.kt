@@ -181,7 +181,7 @@ class MainActivity : FlutterActivity() {
             NOTIF_CHANNEL_TITLE,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat deadline"
+            description = "Pemberitahuan laporan baru, tindak lanjut, approval, dan pengingat tenggat penyelesaian"
             enableLights(true)
             lightColor = 0xFF8C3DD8.toInt()
             enableVibration(true)

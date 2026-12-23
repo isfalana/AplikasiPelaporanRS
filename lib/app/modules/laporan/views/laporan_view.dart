@@ -223,7 +223,7 @@ class _LaporanContentState extends State<_LaporanContent> {
       initialDate: isDeadline ? _deadline : _tanggalKejadian,
       firstDate: DateTime(2010),
       lastDate: DateTime(2035),
-      helpText: isDeadline ? 'Pilih batas waktu' : 'Pilih tanggal kejadian',
+      helpText: isDeadline ? 'Pilih tenggat penyelesaian' : 'Pilih tanggal kejadian',
       confirmText: 'Pilih',
       cancelText: 'Batal',
       // [MODIFIKASI] Styling elegan menggunakan Theme bawaan DatePicker Flutter tanpa Container ganda.
@@ -321,7 +321,7 @@ class _LaporanContentState extends State<_LaporanContent> {
       return;
     }
     if (_deadline.isBefore(DateUtils.dateOnly(DateTime.now()))) {
-      _showMessage('Deadline tidak boleh lebih awal dari tanggal laporan.');
+      _showMessage('Tenggat penyelesaian tidak boleh lebih awal dari tanggal laporan.');
       return;
     }
 
@@ -1068,7 +1068,7 @@ class _LaporanContentState extends State<_LaporanContent> {
               SizedBox(
                 width: fieldWidth,
                 child: _dateField(
-                  'Deadline',
+                  'Tenggat Penyelesaian',
                   _deadline,
                   () => _pickDate(isDeadline: true),
                 ),
@@ -1270,7 +1270,8 @@ class _LaporanContentState extends State<_LaporanContent> {
         ),
         ReportInfoItem(
           icon: Icons.event_outlined,
-          label: 'Deadline',
+          // [MODIFIKASI] Ubah label UI Deadline menjadi Tenggat Penyelesaian
+          label: 'Tenggat Penyelesaian',
           value: deadline.isEmpty ? '-' : deadline,
         ),
         ReportInfoItem(
@@ -1499,7 +1500,7 @@ class _LaporanContentState extends State<_LaporanContent> {
       ),
       ('PIC', _picDisplay(report)),
       ('Prioritas', report['prioritas']?.toString() ?? '-'),
-      ('Deadline', _formatDisplayDate(report['deadline'])),
+      ('Tenggat Penyelesaian', _formatDisplayDate(report['deadline'])),
       ('Ketepatan waktu', _lateStatusLabel(report)),
       ('Bukti laporan', report['bukti']?.toString() ?? '-'),
       (

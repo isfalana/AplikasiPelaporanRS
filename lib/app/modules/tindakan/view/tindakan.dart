@@ -106,7 +106,7 @@ class _TindakanContent extends GetView<TindakanController> {
           ),
         ),
         (
-          'Deadline',
+          'Tenggat Penyelesaian',
           _displayDate(
             _reportValue(report, [
               'deadline',
@@ -1394,7 +1394,8 @@ class _ReportCard extends StatelessWidget {
         ),
         ReportInfoItem(
           icon: Icons.event_outlined,
-          label: 'Deadline',
+          // [MODIFIKASI] Ubah label UI Deadline menjadi Tenggat Penyelesaian
+          label: 'Tenggat Penyelesaian',
           value: deadline.isEmpty ? '-' : deadline,
         ),
         // [MODIFIKASI] Tampilkan Last update by pada info card (sama persis dengan daftar laporan)
