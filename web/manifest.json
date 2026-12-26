@@ -1,11 +1,11 @@
 {
-    "name": "aplikasilaporan",
-    "short_name": "aplikasilaporan",
+    "name": "MyPermata Helpdesk",
+    "short_name": "MyPermata Helpdesk",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#8C3DD8",
     "theme_color": "#8C3DD8",
-    "description": "A new Flutter project.",
+    "description": "MyPermata Helpdesk - RS Permata Cirebon",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

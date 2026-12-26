@@ -101,22 +101,43 @@ class _LaporanContentState extends State<_LaporanContent> {
       }
     });
 
+    // [MODIFIKASI] Jika viewingReportId sudah terisi (mis. dari klik card Dashboard), tampilkan detail langsung tanpa flash daftar
+    final initialTargetId = widget.controller.viewingReportId.value?.trim();
+    if (initialTargetId != null && initialTargetId.isNotEmpty) {
+      final immediateMatch = widget.controller.listLaporan.firstWhereOrNull(
+        (m) => m['id_laporan']?.toString() == initialTargetId,
+      );
+      if (immediateMatch != null) {
+        _viewingReport = immediateMatch;
+        widget.controller.viewingReportId.value = null;
+      }
+    }
+
     // [MODIFIKASI] Mengambil data laporan, prioritas, dan master data terbaru dari backend saat halaman dibuka
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await controller.fetchLaporanData();
       controller.fetchPrioritas();
       controller.master.fetchFromBackend();
 
-      final targetId = widget.controller.viewingReportId.value;
-      if (targetId != null && targetId.isNotEmpty) {
+      final pendingId = widget.controller.viewingReportId.value?.trim();
+      final refreshId = (pendingId != null && pendingId.isNotEmpty)
+          ? pendingId
+          : initialTargetId;
+      if (refreshId != null && refreshId.isNotEmpty) {
         final match = widget.controller.listLaporan.firstWhereOrNull(
-          (m) => m['id_laporan']?.toString() == targetId,
+          (m) => m['id_laporan']?.toString() == refreshId,
         );
         if (match != null && mounted) {
-          setState(() {
-            _viewingReport = match;
-          });
-          widget.controller.viewingReportId.value = null;
+          final isSameCurrent =
+              _viewingReport?['id_laporan']?.toString() == refreshId;
+          if ((pendingId != null && pendingId.isNotEmpty) || isSameCurrent) {
+            setState(() {
+              _viewingReport = match;
+            });
+          }
+          if (pendingId != null && pendingId.isNotEmpty) {
+            widget.controller.viewingReportId.value = null;
+          }
         }
       }
     });

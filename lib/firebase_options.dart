@@ -41,48 +41,46 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBGQLOma37usB4Y9a6_jb0-p_oi9ZcqhlE',
-    appId: '1:85098741909:web:1919ea91422ab4cb61db9c',
-    messagingSenderId: '85098741909',
-    projectId: 'aplikasilaporanpermata',
-    authDomain: 'aplikasilaporanpermata.firebaseapp.com',
-    storageBucket: 'aplikasilaporanpermata.firebasestorage.app',
-    measurementId: 'G-SYSXKGBQMK',
+    apiKey: 'AIzaSyC4_3N66Iknj-RjUA_F9XXb9HBd1R__XGU',
+    appId: '1:116105678437:web:2016b82bbeebe76a24c08c',
+    messagingSenderId: '116105678437',
+    projectId: 'mypermata-helpdesk',
+    authDomain: 'mypermata-helpdesk.firebaseapp.com',
+    storageBucket: 'mypermata-helpdesk.firebasestorage.app',
+    measurementId: 'G-QP6X643PKK',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyD_Ol6nQ05NMMZ4THTlGNQbaYtUmJ_e3_c',
-    appId: '1:85098741909:android:605101d60f86859261db9c',
-    messagingSenderId: '85098741909',
-    projectId: 'aplikasilaporanpermata',
-    storageBucket: 'aplikasilaporanpermata.firebasestorage.app',
+    apiKey: 'AIzaSyDXLl5q4hf2D-gBLjrqZ5KRBPUk9e_jlyk',
+    appId: '1:116105678437:android:62d4025d341dd54724c08c',
+    messagingSenderId: '116105678437',
+    projectId: 'mypermata-helpdesk',
+    storageBucket: 'mypermata-helpdesk.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyA3DNaIyssjOluwuAOulSKh-aWwtucuSSE',
-    appId: '1:85098741909:ios:84cc8afb26ee67a961db9c',
-    messagingSenderId: '85098741909',
-    projectId: 'aplikasilaporanpermata',
-    storageBucket: 'aplikasilaporanpermata.firebasestorage.app',
-    iosBundleId: 'com.example.aplikasilaporan',
+    apiKey: 'AIzaSyCqOkcFQixaiogKLdjfvcoWwsKdYCpcaRY',
+    appId: '1:116105678437:ios:71ac1447b52219b324c08c',
+    messagingSenderId: '116105678437',
+    projectId: 'mypermata-helpdesk',
+    storageBucket: 'mypermata-helpdesk.firebasestorage.app',
+    iosBundleId: 'com.mypermata.helpdesk',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'AIzaSyA3DNaIyssjOluwuAOulSKh-aWwtucuSSE',
-    appId: '1:85098741909:ios:84cc8afb26ee67a961db9c',
-    messagingSenderId: '85098741909',
-    projectId: 'aplikasilaporanpermata',
-    storageBucket: 'aplikasilaporanpermata.firebasestorage.app',
-    iosBundleId: 'com.example.aplikasilaporan',
+    apiKey: 'AIzaSyCqOkcFQixaiogKLdjfvcoWwsKdYCpcaRY',
+    appId: '1:116105678437:ios:71ac1447b52219b324c08c',
+    messagingSenderId: '116105678437',
+    projectId: 'mypermata-helpdesk',
+    storageBucket: 'mypermata-helpdesk.firebasestorage.app',
+    iosBundleId: 'com.mypermata.helpdesk',
   );
 
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyBGQLOma37usB4Y9a6_jb0-p_oi9ZcqhlE',
-    appId: '1:85098741909:web:b51093d049f2a01461db9c',
-    messagingSenderId: '85098741909',
-    projectId: 'aplikasilaporanpermata',
-    authDomain: 'aplikasilaporanpermata.firebaseapp.com',
-    storageBucket: 'aplikasilaporanpermata.firebasestorage.app',
-    measurementId: 'G-784VLFLJNL',
+    apiKey: 'AIzaSyC4_3N66Iknj-RjUA_F9XXb9HBd1R__XGU',
+    appId: '1:116105678437:web:bf032fa50b6a445324c08c',
+    messagingSenderId: '116105678437',
+    projectId: 'mypermata-helpdesk',
+    authDomain: 'mypermata-helpdesk.firebaseapp.com',
+    storageBucket: 'mypermata-helpdesk.firebasestorage.app',
+    measurementId: 'G-L4952C793T',
   );
 }

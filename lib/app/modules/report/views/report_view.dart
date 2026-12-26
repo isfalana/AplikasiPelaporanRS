@@ -102,7 +102,7 @@ Uint8List buildReportExcelBytes({
 
   writeMergedRow(
     0,
-    'LAPORAN PERMATA',
+    'MYPERMATA HELPDESK',
     CellStyle(
       bold: true,
       fontSize: 16,
@@ -337,7 +337,7 @@ class _ReportContentState extends State<_ReportContent> {
           pageFormat: PdfPageFormat.a4.landscape,
           build: (context) => [
             pw.Text(
-              'LAPORAN PERMATA',
+              'MYPERMATA HELPDESK',
               style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 4),
@@ -408,7 +408,7 @@ class _ReportContentState extends State<_ReportContent> {
       );
       await Printing.sharePdf(
         bytes: await document.save(),
-        filename: 'laporan_permata.pdf',
+        filename: 'mypermata_helpdesk_report.pdf',
       );
     } catch (error) {
       if (mounted) _showExportError('PDF', error);
@@ -427,7 +427,7 @@ class _ReportContentState extends State<_ReportContent> {
         unit: controller.selectedUnit.value,
       );
       final fileName =
-          'laporan_permata_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+          'mypermata_helpdesk_report_${DateTime.now().millisecondsSinceEpoch}.xlsx';
       final savedLocation = await FileExportHelper.saveAndShareFile(
         fileName: fileName,
         bytes: bytes,

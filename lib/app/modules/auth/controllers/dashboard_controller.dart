@@ -89,6 +89,14 @@ class DashboardController extends GetxController {
     employeeName.value = _readEmployeeName(prefs);
   }
 
+  // [MODIFIKASI] Buka detail laporan langsung saat card pada Dashboard diklik
+  void openReportDetail(Map<String, dynamic> laporan) {
+    final idLaporan = laporan['id_laporan']?.toString().trim() ?? '';
+    if (idLaporan.isEmpty) return;
+    laporanController.viewingReportId.value = idLaporan;
+    Get.toNamed(Routes.LAPORAN);
+  }
+
   String _readEmployeeName(SharedPreferences prefs) {
     for (final key in [
       'nama_karyawan',
