@@ -5,8 +5,8 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  private let nativeChannelName = "com.example.aplikasilaporan/native_notifications"
-  private let fileExportChannelName = "com.example.aplikasilaporan/file_export"
+  private let nativeChannelName = "com.mypermata.helpdesk/native_notifications"
+  private let fileExportChannelName = "com.mypermata.helpdesk/file_export"
   private var nativeNotifChannel: FlutterMethodChannel?
   private var pendingLaporanId: String?
 
@@ -155,7 +155,7 @@ import UserNotifications
         let args = call.arguments as? [String: Any]
         let notifId = (args?["id"] as? NSNumber)?.stringValue
           ?? String(Int(Date().timeIntervalSince1970 * 1000))
-        let title = (args?["title"] as? String) ?? "Lapor Permata"
+        let title = (args?["title"] as? String) ?? "MyPermata Helpdesk"
         let body = (args?["body"] as? String) ?? ""
         let idLaporan = (args?["id_laporan"] as? String) ?? ""
 

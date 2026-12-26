@@ -458,7 +458,7 @@ class _NotificationPanel extends StatelessWidget {
                 ),
               ),
               const Text(
-                'Lapor Permata Notifications',
+                'MyPermata Helpdesk Notifications',
                 style: TextStyle(fontSize: 10, color: AppColors.textWeak),
               ),
             ],

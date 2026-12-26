@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "85098741909",
-    "project_id": "aplikasilaporanpermata",
-    "storage_bucket": "aplikasilaporanpermata.firebasestorage.app"
+    "project_number": "116105678437",
+    "project_id": "mypermata-helpdesk",
+    "storage_bucket": "mypermata-helpdesk.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:85098741909:android:605101d60f86859261db9c",
+        "mobilesdk_app_id": "1:116105678437:android:62d4025d341dd54724c08c",
         "android_client_info": {
-          "package_name": "com.example.aplikasilaporan"
+          "package_name": "com.mypermata.helpdesk"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyD_Ol6nQ05NMMZ4THTlGNQbaYtUmJ_e3_c"
+          "current_key": "AIzaSyDXLl5q4hf2D-gBLjrqZ5KRBPUk9e_jlyk"
         }
       ],
       "services": {

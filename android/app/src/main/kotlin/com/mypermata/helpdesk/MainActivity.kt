@@ -1,4 +1,4 @@
-package com.example.aplikasilaporan
+package com.mypermata.helpdesk
 
 import android.Manifest
 import android.app.Notification
@@ -26,10 +26,10 @@ import java.io.File
 // [MODIFIKASI] Handler native Android untuk notifikasi sistem bergaya WhatsApp (heads-up banner, suara sistem, getar, & tap ke detail laporan)
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val CHANNEL_NAME_FLUTTER = "com.example.aplikasilaporan/native_notifications"
-        private const val CHANNEL_FILE_EXPORT = "com.example.aplikasilaporan/file_export"
+        private const val CHANNEL_NAME_FLUTTER = "com.mypermata.helpdesk/native_notifications"
+        private const val CHANNEL_FILE_EXPORT = "com.mypermata.helpdesk/file_export"
         private const val NOTIF_CHANNEL_ID = "lapor_permata_high_channel"
-        private const val NOTIF_CHANNEL_TITLE = "Notifikasi Lapor Permata"
+        private const val NOTIF_CHANNEL_TITLE = "Notifikasi MyPermata Helpdesk"
         private const val REQUEST_POST_NOTIFICATIONS = 4109
     }
 
@@ -97,7 +97,7 @@ class MainActivity : FlutterActivity() {
                 "showNotification" -> {
                     val id = (call.argument<Number>("id")?.toInt())
                         ?: ((System.currentTimeMillis() and 0x7FFFFFFF).toInt())
-                    val title = call.argument<String>("title") ?: "Lapor Permata"
+                    val title = call.argument<String>("title") ?: "MyPermata Helpdesk"
                     val body = call.argument<String>("body") ?: ""
                     val idLaporan = call.argument<String>("id_laporan")
                     showSystemNotification(id = id, title = title, body = body, idLaporan = idLaporan)

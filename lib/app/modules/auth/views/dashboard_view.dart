@@ -15,27 +15,14 @@ class DashboardView extends GetView<DashboardController> {
   Widget build(BuildContext context) {
     return MainLayoutWidget(
       title: 'Dashboard',
-      // desktopActions: [
-      //   IconButton(
-      //     tooltip: 'Muat ulang data',
-      //     onPressed: controller.fetchDashboardData,
-      //     icon: const Icon(Icons.refresh_rounded, color: AppColors.textWeak),
-      //   ),
-      //   const SizedBox(width: 8),
-      // ],
       child: _buildContent(),
     );
   }
 
   Widget _buildContent() {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      builder: (context, opacity, child) =>
-          Opacity(opacity: opacity, child: child),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
+    // [MODIFIKASI] Hapus TweenAnimationBuilder Opacity full-page agar tidak memicu offscreen saveLayer saat transisi
+    return LayoutBuilder(
+      builder: (context, constraints) {
           final horizontalPadding = constraints.maxWidth < 600 ? 18.0 : 32.0;
           final availableWidth = constraints.maxWidth - horizontalPadding * 2;
           final columnCount = availableWidth >= 900
@@ -219,7 +206,6 @@ class DashboardView extends GetView<DashboardController> {
             ),
           );
         },
-      ),
     );
   }
 
@@ -315,6 +301,8 @@ class DashboardView extends GetView<DashboardController> {
       reportId: (laporan['nomor_laporan'] ?? laporan['id_laporan'])?.toString() ?? 'Laporan',
       title: laporan['perihal']?.toString() ?? 'Tanpa perihal',
       status: status,
+      // [MODIFIKASI] Klik card laporan di Dashboard langsung membuka detail laporan terkait
+      onTap: () => controller.openReportDetail(laporan),
       metaChips: [
         ReportMetaChip(icon: Icons.folder_outlined, label: kategori),
         if (prioritas != '-')

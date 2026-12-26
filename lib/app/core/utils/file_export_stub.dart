@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const MethodChannel _fileExportChannel = MethodChannel(
-  'com.example.aplikasilaporan/file_export',
+  'com.mypermata.helpdesk/file_export',
 );
 
 // [MODIFIKASI] Implementasi simpan & bagikan file export untuk Android, iOS, dan Desktop

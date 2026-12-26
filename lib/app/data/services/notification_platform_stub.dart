@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const MethodChannel _nativeNotifChannel = MethodChannel(
-  'com.example.aplikasilaporan/native_notifications',
+  'com.mypermata.helpdesk/native_notifications',
 );
 
 bool _nativePermissionGranted = false;

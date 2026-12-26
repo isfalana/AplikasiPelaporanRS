@@ -225,9 +225,9 @@ class _BrandLockup extends StatelessWidget {
                   color: Colors.white,
                 ),
                 children: [
-                  TextSpan(text: 'lapor'),
+                  TextSpan(text: 'MyPermata '),
                   TextSpan(
-                    text: 'permata',
+                    text: 'Helpdesk',
                     style: TextStyle(color: _accentSoft),
                   ),
                 ],

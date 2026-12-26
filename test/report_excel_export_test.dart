@@ -66,7 +66,7 @@ void main() {
 
       final sheet = decoded.sheets['Report'];
       expect(sheet, isNotNull);
-      expect(_cellText(sheet!, 0, 0), equals('LAPORAN PERMATA'));
+      expect(_cellText(sheet!, 0, 0), equals('MYPERMATA HELPDESK'));
       expect(_cellText(sheet, 0, 2), contains('Periode: Desember 2026'));
 
       for (var col = 0; col < ReportController.exportHeaders.length; col++) {

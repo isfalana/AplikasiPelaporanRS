@@ -14,7 +14,7 @@ import 'firebase_options.dart'; // Buka komentar ini jika Anda sudah men-generat
 import 'app/data/services/notification_service.dart';
 
 const String _kNotifChannelId = 'lapor_permata_high_channel';
-const String _kNotifChannelName = 'Notifikasi Lapor Permata';
+const String _kNotifChannelName = 'Notifikasi MyPermata Helpdesk';
 
 final FlutterLocalNotificationsPlugin _backgroundLocalNotifications =
     FlutterLocalNotificationsPlugin();
@@ -95,7 +95,7 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
     const details = NotificationDetails(android: androidDetails);
 
-    final resolvedTitle = title.isEmpty ? 'Lapor Permata' : title;
+    final resolvedTitle = title.isEmpty ? 'MyPermata Helpdesk' : title;
     final resolvedBody = body.isEmpty
         ? 'Ada pembaruan laporan. Buka aplikasi untuk melihat detail.'
         : body;
@@ -147,7 +147,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetMaterialApp(
-      title: 'Lapor Permata',
+      title: 'MyPermata Helpdesk',
       debugShowCheckedModeBanner: false,
       initialRoute: AppPages.INITIAL,
       getPages: AppPages.routes,
