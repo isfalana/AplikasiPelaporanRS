@@ -1,0 +1,63 @@
+workflows:
+  ios-release:
+    name: MyPermata Helpdesk iOS App Store
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.mypermata.helpdesk
+      vars:
+        BUNDLE_ID: "com.mypermata.helpdesk"
+        XCODE_WORKSPACE: "Runner.xcworkspace"
+        XCODE_SCHEME: "Runner"
+        # Opsional: isi dengan Apple ID numerik aplikasi dari App Store Connect
+        # (Menu App Store Connect -> My Apps -> MyPermata Helpdesk -> App Information -> Apple ID)
+        # Jika belum diisi, build number otomatis memakai counter build Codemagic.
+        APP_STORE_APPLE_ID: "0000000000"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios && pod install
+      - name: Set up code signing settings on Xcode project
+        script: |
+          xcode-project use-profiles
+      - name: Flutter build IPA with automatic versioning
+        script: |
+          BUILD_NAME=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | cut -d'+' -f1 | tr -d '\r\n ')
+          if [ -z "$BUILD_NAME" ]; then
+            BUILD_NAME="1.0.0"
+          fi
+
+          if [ -n "$APP_STORE_APPLE_ID" ] && [ "$APP_STORE_APPLE_ID" != "0000000000" ]; then
+            LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+            if ! [[ "$LATEST_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+              LATEST_BUILD_NUMBER=0
+            fi
+            BUILD_NUMBER=$((LATEST_BUILD_NUMBER + 1))
+          else
+            BUILD_NUMBER=${PROJECT_BUILD_NUMBER:-1}
+          fi
+
+          echo "Building MyPermata Helpdesk v${BUILD_NAME} (build ${BUILD_NUMBER})"
+          flutter build ipa --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist="$HOME/export_options.plist"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - flutter_drive.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
