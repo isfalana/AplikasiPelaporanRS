@@ -175,6 +175,24 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
     NotificationPlatformHelper.requestPermission();
   }
 
+  /// Menunggu APNs token tersedia di iOS agar `getToken()` tidak gagal dengan `apns-token-not-set`
+  Future<String?> _waitForApnsTokenOnIos(FirebaseMessaging messaging) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      try {
+        final apnsToken = await messaging.getAPNSToken();
+        if (apnsToken != null && apnsToken.isNotEmpty) {
+          return apnsToken;
+        }
+      } catch (e) {
+        debugPrint('[NotificationService] Info APNs token: $e');
+        return null;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    return null;
+  }
+
   /// Setup Firebase Cloud Messaging (hanya di Web dan Mobile)
   Future<void> _setupFcm() async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -243,6 +261,16 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
               )
               .timeout(const Duration(seconds: 8));
           debugPrint('[NotificationService] Status izin FCM: ${settings.authorizationStatus}');
+          if (!kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.iOS &&
+              (settings.authorizationStatus == AuthorizationStatus.authorized ||
+                  settings.authorizationStatus ==
+                      AuthorizationStatus.provisional)) {
+            await NotificationPlatformHelper.requestPermissionAsync().timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => true,
+            );
+          }
         } catch (permErr) {
           debugPrint('[NotificationService] Info izin FCM: $permErr');
         }
@@ -250,6 +278,7 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
 
       // Ambil FCM Token
       try {
+        await _waitForApnsTokenOnIos(messaging);
         final token = await messaging.getToken().timeout(
           const Duration(seconds: 10),
           onTimeout: () => null,
@@ -291,6 +320,7 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
 
       var token = _cachedFcmToken;
       if (token == null || token.isEmpty) {
+        await _waitForApnsTokenOnIos(FirebaseMessaging.instance);
         token = await FirebaseMessaging.instance.getToken();
         if (token != null && token.isNotEmpty) {
           _cachedFcmToken = token;
@@ -382,6 +412,7 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
     required String body,
     String? idLaporan,
     String? type,
+    bool skipNativeSystemBanner = false,
   }) {
     if (_isDuplicateAlert(idNotification, title, body)) return;
     _recordAlert(idNotification, title, body);
@@ -400,7 +431,7 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
       idLaporan: idLaporan,
     );
 
-    if (sysEnabled) {
+    if (sysEnabled && !skipNativeSystemBanner) {
       NotificationPlatformHelper.showBackgroundNotification(
         title: title,
         body: body,
@@ -432,6 +463,9 @@ class NotificationService extends GetxService with WidgetsBindingObserver {
       body: body,
       idLaporan: idLaporan,
       type: type,
+      skipNativeSystemBanner: !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS &&
+          message.notification != null,
     );
 
     // Refresh daftar notifikasi dari backend
