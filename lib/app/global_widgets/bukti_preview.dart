@@ -10,6 +10,7 @@ import 'package:get/get.dart';
 import 'package:printing/printing.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/utils/file_export_helper.dart';
 import '../data/services/api_services.dart';
 
 /// Ekstensi gambar yang bisa ditampilkan sebagai pratinjau langsung.
@@ -460,6 +461,25 @@ class _BuktiViewerDialogState extends State<_BuktiViewerDialog> {
     };
   }
 
+  String _resolveHttpMimeType(String ext) {
+    return switch (ext.toLowerCase()) {
+      'pdf' => 'application/pdf',
+      'doc' => 'application/msword',
+      'docx' =>
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls' => 'application/vnd.ms-excel',
+      'xlsx' =>
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'csv' => 'text/csv',
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'gif' => 'image/gif',
+      'bmp' => 'image/bmp',
+      'webp' => 'image/webp',
+      _ => 'application/octet-stream',
+    };
+  }
+
   Future<void> _downloadFile() async {
     if (_isDownloading) return;
     setState(() => _isDownloading = true);
@@ -500,12 +520,26 @@ class _BuktiViewerDialogState extends State<_BuktiViewerDialog> {
       final baseName = _name.replaceAll('.$ext', '');
       final mime = _resolveMimeType(ext);
 
-      await FileSaver.instance.saveFile(
-        name: baseName.isNotEmpty ? baseName : 'evidence_${DateTime.now().millisecondsSinceEpoch}',
-        bytes: data,
-        ext: ext,
-        mimeType: mime,
-      );
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        final safeFileName = _name.trim().isNotEmpty
+            ? _name.trim()
+            : 'evidence_${DateTime.now().millisecondsSinceEpoch}.$ext';
+        await FileExportHelper.saveAndShareFile(
+          fileName: safeFileName,
+          bytes: data,
+          mimeType: _resolveHttpMimeType(ext),
+          shareOnMobile: true,
+        );
+      } else {
+        await FileSaver.instance.saveFile(
+          name: baseName.isNotEmpty
+              ? baseName
+              : 'evidence_${DateTime.now().millisecondsSinceEpoch}',
+          bytes: data,
+          ext: ext,
+          mimeType: mime,
+        );
+      }
 
       Get.snackbar(
         'Berhasil Mengunduh',

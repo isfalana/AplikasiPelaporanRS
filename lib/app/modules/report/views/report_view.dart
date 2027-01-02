@@ -406,10 +406,20 @@ class _ReportContentState extends State<_ReportContent> {
           ],
         ),
       );
-      await Printing.sharePdf(
-        bytes: await document.save(),
-        filename: 'mypermata_helpdesk_report.pdf',
-      );
+      final pdfBytes = await document.save();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        await FileExportHelper.saveAndShareFile(
+          fileName: 'mypermata_helpdesk_report.pdf',
+          bytes: pdfBytes,
+          mimeType: 'application/pdf',
+          shareOnMobile: true,
+        );
+      } else {
+        await Printing.sharePdf(
+          bytes: pdfBytes,
+          filename: 'mypermata_helpdesk_report.pdf',
+        );
+      }
     } catch (error) {
       if (mounted) _showExportError('PDF', error);
     }

@@ -25,7 +25,15 @@ Future<void> _ensureBackgroundLocalNotifications() async {
   if (_backgroundLocalNotificationsInitialized) return;
 
   const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_notification');
-  const initSettings = InitializationSettings(android: androidSettings);
+  const darwinSettings = DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  );
+  const initSettings = InitializationSettings(
+    android: androidSettings,
+    iOS: darwinSettings,
+  );
   await _backgroundLocalNotifications.initialize(initSettings);
 
   const channel = AndroidNotificationChannel(
@@ -93,7 +101,15 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       visibility: NotificationVisibility.public,
       category: AndroidNotificationCategory.message,
     );
-    const details = NotificationDetails(android: androidDetails);
+    const darwinDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: darwinDetails,
+    );
 
     final resolvedTitle = title.isEmpty ? 'MyPermata Helpdesk' : title;
     final resolvedBody = body.isEmpty
